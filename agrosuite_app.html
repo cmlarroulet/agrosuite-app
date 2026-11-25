@@ -463,7 +463,7 @@ const DEFAULT_AJUSTES = {
   frost_leve: -1, frost_moderada: -1.5, frost_severa: -2.5,
   rain_alert_mm: 15, rain_prob_pct: 60, rain_min_mm: 1,
   heat_c: 32, heat_severo_c: 35,
-  frio: { modelo: 'porciones', inicio: '05-15', fin: '07-31' },
+  frio: { modelo: 'porciones', inicio: '05-15', fin: '08-31' },
   gd:   { base: 10, inicio: '08-01', fin: '03-31', tope: null },
   lluvia: { inicio: '01-01' },
   temporadas_comparar: 3,
@@ -1321,7 +1321,7 @@ function inicioClima() {
       ${r && r.temp_c!=null ? `
         <div class="metric-val">${nf(r.temp_c,1)}<small>°C</small></div>
         <div class="metric-sub">💧 ${nf(r.humidity_pct)}% · 💨 ${nf(r.wind_speed_kmh,1)} km/h · 🌧️ ${nf(r.rain_mm,1)} mm hoy</div>
-        <div class="metric-sub">${esc(WEATHER?.updated_at_human||'')}</div>`
+        <div class="metric-sub">${esc(r.__cuando||WEATHER?.updated_at_human||'')}</div>`
       : `<div class="metric-val muted">—</div><div class="metric-sub">Sin lectura en vivo de esta estación</div>`}
     </div>
     <div class="metric" id="kpi-frio"><div class="metric-label">❄️ ${FRIO_MODELOS_INFO[a.frio.modelo].label}</div>${skel(2)}</div>
@@ -2470,7 +2470,7 @@ function exportar(){ AJ_TAB='exportar'; ajustes_render(); }
 // ROLES, LABORES GUIADAS, PODA POR ESPECIE, RIEGO/FERTILIZACIÓN,
 // COSTOS SEMANALES Y EXPORTACIÓN A EXCEL
 // ================================================================
-let RIEGOS = [], FERTS = [], LABOR_TIPOS = [];
+let RIEGOS = [], FERTS = [], LABOR_TIPOS = [], SECTORES_RIEGO = [], LECTURAS_RECIENTES = [];
 const SCHEMA = { riegos: true, ferts: true, tipos: true };
 
 // ---------- Roles ----------
@@ -2535,7 +2535,7 @@ async function loadAll() {
   if (!SESSION) { showLogin(); return; }
   try {
     const opt = (p) => sb('GET', p).catch(()=>null);
-    const [snap,users,campos,cuarteles,poda,prod,fen,labores_,alertasAcum,rg,fz,lt] = await Promise.all([
+    const [snap,users,campos,cuarteles,poda,prod,fen,labores_,alertasAcum,rg,fz,lt,sr,lr] = await Promise.all([
       sb('GET','weather_snapshots?order=created_at.desc&limit=1'),
       sb('GET','usuarios?active=eq.true&order=nombre'),
       sb('GET','campos_prod?activo=eq.true&order=nombre'),
@@ -2546,12 +2546,14 @@ async function loadAll() {
       sb('GET','labores?order=fecha_inicio.asc').catch(()=>[]),
       sb('GET','frio_alerts?activa=eq.true').catch(()=>[]),
       opt('riegos?order=fecha.asc'), opt('fertilizaciones?order=fecha.asc'), opt('labor_tipos?order=nombre'),
+      opt('sectores_riego?activo=eq.true&order=campo_id,equipo,numero'),
+      opt(`station_readings?select=station_name,temp_c,humidity_pct,wind_speed_kmh,rain_mm,recorded_at&recorded_at=gte.${addDays(ymd(hoyLocal()),-1)}&order=recorded_at.desc&limit=300`),
     ]);
     if (snap&&snap[0]) WEATHER = snap[0].payload;
     ALL_USERS = users||[]; CAMPOS = campos||[]; CUARTELES = cuarteles||[]; PODA_DATA = poda||[]; PROD_DATA = prod||[];
     FEN_DATA = fen||[]; LABORES_DATA = labores_||[]; ALERTAS_ACUM = alertasAcum||[];
     SCHEMA.riegos = rg!==null; SCHEMA.ferts = fz!==null; SCHEMA.tipos = lt!==null;
-    RIEGOS = rg||[]; FERTS = fz||[]; LABOR_TIPOS = lt||[];
+    RIEGOS = rg||[]; FERTS = fz||[]; LABOR_TIPOS = lt||[]; SECTORES_RIEGO = sr||[]; LECTURAS_RECIENTES = lr||[];
     const me = ALL_USERS.find(u=>u.id===SESSION?.profile?.id); if (me) SESSION.profile = {...SESSION.profile, ...me};
     const rdgs = getAllReadings(); const ok = rdgs.filter(r=>r.temp_c!==null).length;
     el('upd-badge').textContent = WEATHER?.updated_at_human ? 'Estaciones: '+WEATHER.updated_at_human : 'Sin datos';
@@ -2612,7 +2614,7 @@ function regNuevo(tipo) {
     personal: 'campo', n_personas: 1, nombres: '', contratista: '', costo: '',
     productos: [{producto:'', dosis:''}], mojamiento: '', maquinadas: 1, has_aplicadas: '',
     trato_unidad: 'jornada', trato_valor: '', nutrientes: [{nutriente:'N', kg:''}], kgModo: 'sector',
-    horas: 6, fecha: ymd(hoyLocal()), terminada: true, notas: '', editId: null, editTabla: null };
+    horas: 6, fecha: ymd(hoyLocal()), terminada: true, notas: '', editId: null, editTabla: null, srIds: [] };
 }
 function registrar() {
   if (!REG) regNuevo(null);
@@ -2647,8 +2649,8 @@ function pintarFormRegistro() {
   el('reg-form').innerHTML = `
     <div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Dónde?</div>
       <div class="bigbtns" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-bottom:12px;">
-        ${CAMPOS.map(c=>`<div class="bigbtn ${REG.campo_id===c.id?'on':''}" onclick="REG.campo_id=${c.id};REG.sectores=[];pintarFormRegistro()">🗺️ ${esc(c.nombre)}</div>`).join('')}</div>
-      ${secs.length ? `<div class="small muted" style="margin-bottom:8px;">Toca los sectores (puedes elegir varios)</div>
+        ${CAMPOS.map(c=>`<div class="bigbtn ${REG.campo_id===c.id?'on':''}" onclick="REG.campo_id=${c.id};REG.sectores=[];REG.srIds=[];pintarFormRegistro()">🗺️ ${esc(c.nombre)}</div>`).join('')}</div>
+      ${(esRiego||esFert) && sectoresRiegoDe(REG.campo_id).length ? chipsSectoresRiegoHTML() : secs.length ? `<div class="small muted" style="margin-bottom:8px;">Toca los sectores (puedes elegir varios)</div>
         <div class="chips"><div class="chip ${REG.sectores.length===secs.length?'on':''}" onclick="REG.sectores=${REG.sectores.length===secs.length}?[]:${JSON.stringify(secs.map(q=>q.id))};pintarFormRegistro()">✅ Todos</div>
         ${secs.map(q=>`<div class="chip ${REG.sectores.includes(q.id)?'on':''}" onclick="regToggleSector(${q.id})">${esc(q.nombre)}</div>`).join('')}</div>`
       : '<div class="muted">Este campo aún no tiene sectores cargados.</div>'}
@@ -2725,11 +2727,24 @@ async function guardarRegistro() {
   const R = REG; const btn = el('rg-save');
   if (!R.tipo) return alert('Elige qué trabajo hiciste');
   if (!R.campo_id) return alert('Elige el campo');
-  if (!R.sectores.length) return alert('Elige al menos un sector');
+  const usaSR = ['riego','fertilizacion'].includes(R.categoria) && sectoresRiegoDe(R.campo_id).length;
+  if (usaSR ? !R.srIds.length : !R.sectores.length) return alert('Elige al menos un sector');
   btn.disabled = true; btn.textContent = 'Guardando…';
   const uid = myProfile().id;
   try {
-    if (R.categoria==='riego') {
+    if (R.categoria==='riego' && R.srIds.length) {
+      const filas = R.srIds.map(id=>{ const sr = SECTORES_RIEGO.find(x=>x.id===id); return { campo_id: R.campo_id, sector_id: id, cuartel_id: cuartelPrincipal(sr), fecha: R.fecha, horas: R.horas, m3: sr?.caudal_m3h ? Math.round(R.horas*sr.caudal_m3h*10)/10 : null, usuario_id: uid, notas: R.notas||null }; });
+      if (R.editId) { const f0 = {...filas[0]}; delete f0.usuario_id; await sb('PATCH', `riegos?id=eq.${R.editId}`, f0); if (filas.length>1) await sb('POST', 'riegos', filas.slice(1)); }
+      else await sb('POST', 'riegos', filas);
+    } else if (R.categoria==='fertilizacion' && R.srIds.length) {
+      const srs = R.srIds.map(id=>SECTORES_RIEGO.find(x=>x.id===id)).filter(Boolean); const haTot = srs.reduce((a,x)=>a+(+x.has||0),0)||1;
+      const filas = [];
+      R.nutrientes.filter(x=>parseFloat(x.kg)>0).forEach(x=>srs.forEach(sr=>filas.push({ campo_id: R.campo_id, sector_id: sr.id, cuartel_id: cuartelPrincipal(sr), fecha: R.fecha, nutriente: x.nutriente,
+        kg: R.kgModo==='sector' ? parseFloat(x.kg) : Math.round(parseFloat(x.kg)*(+sr.has||0)/haTot*100)/100, usuario_id: uid, notas: R.notas||null })));
+      if (!filas.length) throw new Error('Escribe los kilos');
+      if (R.editId) { const f0 = {...filas[0]}; delete f0.usuario_id; await sb('PATCH', `fertilizaciones?id=eq.${R.editId}`, f0); if (filas.length>1) await sb('POST', 'fertilizaciones', filas.slice(1)); }
+      else await sb('POST', 'fertilizaciones', filas);
+    } else if (R.categoria==='riego') {
       if (!SCHEMA.riegos) throw new Error('Falta la migración de riego');
       const filas = R.sectores.map(id=>{ const q = CUARTELES.find(x=>x.id===id); return { campo_id: R.campo_id, cuartel_id: id, fecha: R.fecha, horas: R.horas, m3: q?.caudal_m3h ? Math.round(R.horas*q.caudal_m3h*10)/10 : null, usuario_id: uid, notas: R.notas||null }; });
       if (R.editId) await sb('PATCH', `riegos?id=eq.${R.editId}`, filas[0]); else await sb('POST', 'riegos', filas);
@@ -2769,8 +2784,8 @@ function misRegistros() {
   LABORES_DATA.filter(l=>(esAdmin()||l.usuario_id===uid) && (verLab || permit.has(l.nombre))).forEach(l=>out.push({ tabla: 'labores', r: l, fecha: l.fecha_inicio||'', titulo: l.nombre, icono: tipoInfo(l.nombre).icono,
     sub: `${CAMPOS.find(c=>c.id===l.campo_id)?.nombre||''} · ${sectoresTexto(l)}${l.terminada?'':' · ⏳ en curso'}` }));
   if (miRol()==='Jefe de Campo') return out.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'') || (b.r.id-a.r.id));
-  RIEGOS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'riegos', r, fecha: r.fecha, titulo: `Riego ${nf(r.horas,1)} h`, icono: '💧', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${nombreSector(r.cuartel_id)}` }));
-  FERTS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'fertilizaciones', r, fecha: r.fecha, titulo: `${r.nutriente} ${nf(r.kg,1)} kg`, icono: '🧂', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${nombreSector(r.cuartel_id)}` }));
+  RIEGOS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'riegos', r, fecha: r.fecha, titulo: `Riego ${nf(r.horas,1)} h`, icono: '💧', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${r.sector_id?nombreSR(r.sector_id):nombreSector(r.cuartel_id)+' (cuartel completo)'}` }));
+  FERTS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'fertilizaciones', r, fecha: r.fecha, titulo: `${r.nutriente} ${nf(r.kg,1)} kg`, icono: '🧂', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${r.sector_id?nombreSR(r.sector_id):nombreSector(r.cuartel_id)}` }));
   return out.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'') || (b.r.id-a.r.id));
 }
 function pintarRepetir() {
@@ -2784,8 +2799,8 @@ function pintarRepetir() {
 }
 function cargarEnREG(x) {
   const r = x.r;
-  if (x.tabla==='riegos') { regNuevo('Riego'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], horas: r.horas, notas: r.notas||'' }); }
-  else if (x.tabla==='fertilizaciones') { regNuevo('Fertilización'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], nutrientes: [{nutriente: r.nutriente, kg: r.kg}], kgModo: 'sector', notas: r.notas||'' }); }
+  if (x.tabla==='riegos') { regNuevo('Riego'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], srIds: r.sector_id?[r.sector_id]:[], horas: r.horas, notas: r.notas||'' }); }
+  else if (x.tabla==='fertilizaciones') { regNuevo('Fertilización'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], srIds: r.sector_id?[r.sector_id]:[], nutrientes: [{nutriente: r.nutriente, kg: r.kg}], kgModo: 'sector', notas: r.notas||'' }); }
   else {
     regNuevo(r.nombre); const prods = productosDeLabor(r);
     Object.assign(REG, { campo_id: r.campo_id, sectores: idsDeLabor(r), personal: r.personal_tipo || (r.mano_obra==='contratista'?'contratista':'campo'), n_personas: r.n_personas||1,
@@ -3045,11 +3060,15 @@ let RIEGO_VISTA = { campo: null, mes: null, comparar: 'estimado' };
 function riegoTemporada(rows, campoId) { const t = tempAgricola(); return rows.filter(r=>r.fecha>=t.inicio && r.fecha<=t.fin && (!campoId || r.campo_id===campoId)); }
 function acumuladoSector(q) {
   const t = tempAgricola();
-  const rs = RIEGOS.filter(r=>r.cuartel_id===q.id && r.fecha>=t.inicio && r.fecha<=t.fin);
-  const horas = rs.reduce((s,r)=>s+(+r.horas||0),0);
-  const m3 = rs.reduce((s,r)=>s+(r.m3!=null ? +r.m3 : (q.caudal_m3h ? (+r.horas||0)*q.caudal_m3h : 0)),0);
-  const nut = {}; FERTS.filter(f=>f.cuartel_id===q.id && f.fecha>=t.inicio && f.fecha<=t.fin).forEach(f=>{ nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0); });
-  return { horas, m3, m3ha: q.has ? m3/q.has : null, nut, nRiegos: rs.length };
+  let horasHa = 0, m3 = 0, n = 0; const nut = {};
+  RIEGOS.filter(r=>r.fecha>=t.inicio && r.fecha<=t.fin).forEach(r=>{
+    const sh = shareCuartel(r, q); if (!sh) return;
+    const m3r = r.m3!=null ? +r.m3 : (r.sector_id ? (+r.horas||0)*(+SECTORES_RIEGO.find(x=>x.id===r.sector_id)?.caudal_m3h||0) : (q.caudal_m3h ? (+r.horas||0)*q.caudal_m3h : 0));
+    m3 += m3r*sh.frac; horasHa += (+r.horas||0)*sh.has; n++;
+  });
+  FERTS.filter(f=>f.fecha>=t.inicio && f.fecha<=t.fin).forEach(f=>{ const sh = shareCuartel(f, q); if (sh) nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0)*sh.frac; });
+  const horas = q.has ? horasHa/q.has : 0;
+  return { horas, m3, m3ha: q.has ? m3/q.has : null, nut, nRiegos: n };
 }
 function kgRefSector(q, modo) { const y = yr(); if (modo==='anterior') { const p = prodReal(q.id, y-1); return p ? { kgha: p.kg_ha, fuente: 'anterior' } : null; } return estimadoKgHa(q, y); }
 function riego() {
@@ -3235,7 +3254,7 @@ async function _exportar() {
         .map(([t,d,h])=>`<div class="stat-row"><div style="flex:1;"><div style="font-weight:700;">${t}</div><div class="small muted">${d}</div></div><button class="tbtn ${h?'':'tbtn-primary'}" onclick='exportarExcel(${JSON.stringify(h)})'>⬇️ Descargar</button></div>`).join('')}
     </div></div>`;
 }
-async function _campos_config() {
+async function _campos_config_base() {
   el('content').innerHTML = ajustes_tabs() + `<div class="row" style="margin-bottom:12px;"><span class="spacer"></span><button class="tbtn tbtn-primary" onclick="addCampo()">+ Nuevo campo</button></div>
     ${CAMPOS.map(c=>{ const qs = sectoresDe(c.id); return `<div class="card"><div class="card-header"><div><div class="card-title">🗺️ ${esc(c.nombre)}</div><div class="card-sub">${nf(qs.reduce((s,q)=>s+(q.has||0),0),1)} ha · ${qs.length} sectores · estación ${esc(c.descripcion||c.nombre)}</div></div>
       <div class="row"><button class="tbtn" onclick="editCampo(${c.id})">📡 Estación</button><button class="tbtn tbtn-primary" onclick="editCuartel(null,${c.id})">+ Sector</button></div></div>
@@ -3350,6 +3369,180 @@ async function guardarFenologia() {
     if (ex) await sb('PATCH', `fenologia_prod?id=eq.${ex.id}`, body); else await sb('POST', 'fenologia_prod', body);
   }
   toast('🌸 Estado fenológico guardado'); await loadAll();
+}
+
+
+// ================================================================
+// RIEGO POR SECTOR DE RIEGO (válvula) → acumulado por cuartel
+// ----------------------------------------------------------------
+// El encargado de riego anota horas por sector de riego (cada válvula, con su
+// caudal real). Un sector puede cubrir parte de uno o varios cuarteles
+// (reparto en hectáreas). Para el resto de usuarios, los m³ y fertilizantes
+// de cada sector se suman a su(s) cuartel(es) según ese reparto.
+// ================================================================
+const sectoresRiegoDe = campoId => SECTORES_RIEGO.filter(s=>s.campo_id===campoId);
+const nombreSR = id => SECTORES_RIEGO.find(s=>s.id===id)?.nombre || '—';
+function repartoDe(sr) { const r = Array.isArray(sr?.reparto) ? sr.reparto : (()=>{ try { return JSON.parse(sr?.reparto||'[]'); } catch(e) { return []; } })(); return r.filter(x=>x && x.cuartel_id); }
+function cuartelPrincipal(sr) { const r = repartoDe(sr).sort((a,b)=>(+b.has||0)-(+a.has||0)); return r[0]?.cuartel_id || null; }
+// Parte de un registro (riego o fertilización) que corresponde al cuartel q
+function shareCuartel(reg, q) {
+  if (reg.sector_id) {
+    const sr = SECTORES_RIEGO.find(x=>x.id===reg.sector_id); if (!sr) return reg.cuartel_id===q.id ? { frac: 1, has: q.has||0 } : null;
+    const rep = repartoDe(sr); const tot = rep.reduce((a,x)=>a+(+x.has||0),0); const p = rep.find(x=>x.cuartel_id===q.id);
+    if (!p || !tot) return null; return { frac: (+p.has||0)/tot, has: +p.has||0 };
+  }
+  return reg.cuartel_id===q.id ? { frac: 1, has: q.has||0 } : null;
+}
+function m3Registro(r) {
+  if (r.m3!=null) return +r.m3;
+  if (r.sector_id) return (+r.horas||0) * (+SECTORES_RIEGO.find(x=>x.id===r.sector_id)?.caudal_m3h||0);
+  const q = CUARTELES.find(x=>x.id===r.cuartel_id); return q?.caudal_m3h ? (+r.horas||0)*q.caudal_m3h : 0;
+}
+function chipsSectoresRiegoHTML() {
+  const srs = sectoresRiegoDe(REG.campo_id); const equipos = [...new Set(srs.map(s=>s.equipo||'Sin equipo'))];
+  return `<div class="small muted" style="margin-bottom:8px;">Toca las válvulas que regaste (puedes elegir varias)</div>
+    ${equipos.map(eq=>{ const lista = srs.filter(s=>(s.equipo||'Sin equipo')===eq); const todos = lista.every(s=>REG.srIds.includes(s.id));
+      return `<div style="margin-bottom:12px;"><div class="small" style="font-weight:800;color:var(--text2);margin-bottom:6px;">⚙️ ${esc(eq)}</div>
+        <div class="chips"><div class="chip ${todos?'on':''}" onclick="srTodos('${esc(eq).replace(/'/g,"\\'")}')">✅ Todo el equipo</div>
+        ${lista.map(s=>`<div class="chip ${REG.srIds.includes(s.id)?'on':''}" onclick="srToggle(${s.id})">${s.numero?s.numero+' · ':''}${esc(s.nombre)}</div>`).join('')}</div></div>`; }).join('')}`;
+}
+function srToggle(id) { const i = REG.srIds.indexOf(id); if (i>=0) REG.srIds.splice(i,1); else REG.srIds.push(id); pintarFormRegistro(); }
+function srTodos(eq) { const ids = sectoresRiegoDe(REG.campo_id).filter(s=>(s.equipo||'Sin equipo')===eq).map(s=>s.id); const todos = ids.every(id=>REG.srIds.includes(id)); REG.srIds = todos ? REG.srIds.filter(id=>!ids.includes(id)) : [...new Set(REG.srIds.concat(ids))]; pintarFormRegistro(); }
+
+// ---------- Página Riego y fertilización ----------
+function riego() {
+  const conSect = CAMPOS.filter(c=>sectoresDe(c.id).length || sectoresRiegoDe(c.id).length);
+  if (!RIEGO_VISTA.campo || !conSect.some(c=>c.id===RIEGO_VISTA.campo)) RIEGO_VISTA.campo = conSect[0]?.id;
+  if (!RIEGO_VISTA.modo) RIEGO_VISTA.modo = miRol()==='Encargado de Riego' ? 'sector' : 'cuartel';
+  const hoy = ymd(hoyLocal()); if (!RIEGO_VISTA.mes) RIEGO_VISTA.mes = hoy.slice(0,7);
+  const cid = RIEGO_VISTA.campo; const campo = CAMPOS.find(c=>c.id===cid);
+  const qs = sectoresDe(cid); const srs = sectoresRiegoDe(cid);
+  const modo = srs.length ? RIEGO_VISTA.modo : 'cuartel';
+  const [Y, M] = RIEGO_VISTA.mes.split('-').map(Number); const nd = new Date(Y, M, 0).getDate();
+  const dias = Array.from({length: nd}, (_,i)=>`${RIEGO_VISTA.mes}-${pad2(i+1)}`);
+  const mesLabel = new Date(Y, M-1, 15).toLocaleDateString('es-CL',{month:'long', year:'numeric'});
+  const puedeCargar = esAdmin() || miRol()==='Encargado de Riego';
+  const t = tempAgricola();
+  const rMes = RIEGOS.filter(r=>r.campo_id===cid && r.fecha.startsWith(RIEGO_VISTA.mes));
+  const legacy = RIEGOS.filter(r=>r.campo_id===cid && !r.sector_id && r.fecha>=t.inicio && r.fecha<=t.fin);
+  // filas del calendario
+  let filas = [];
+  if (modo==='sector') {
+    const equipos = [...new Set(srs.map(s=>s.equipo||'Sin equipo'))];
+    equipos.forEach(eq=>{ filas.push({ header: eq }); srs.filter(s=>(s.equipo||'Sin equipo')===eq).forEach(s=>filas.push({ tipo: 'sr', id: s.id, nombre: `${s.numero?s.numero+' · ':''}${s.nombre}`, val: d => rMes.filter(r=>r.sector_id===s.id && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); });
+    const legQs = [...new Set(rMes.filter(r=>!r.sector_id).map(r=>r.cuartel_id))];
+    if (legQs.length) { filas.push({ header: 'Registrado por cuartel completo (antiguo)' }); legQs.forEach(qid=>filas.push({ tipo: 'leg', id: qid, nombre: '⚠️ '+nombreSector(qid), val: d => rMes.filter(r=>!r.sector_id && r.cuartel_id===qid && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); }
+  } else {
+    qs.forEach(q=>filas.push({ tipo: 'q', id: q.id, nombre: q.nombre, val: d => rMes.filter(r=>r.fecha===d).reduce((a,r)=>{ const sh = shareCuartel(r, q); return a + (sh ? m3Registro(r)*sh.frac : 0); }, 0) }));
+  }
+  const vals = filas.filter(f=>!f.header).flatMap(f=>dias.map(d=>f.val(d)));
+  const maxV = Math.max(1, ...vals);
+  const fmtCelda = v => !v ? '' : modo==='sector' || filas.some(f=>f.tipo==='leg') && false ? nf(v, v%1?1:0) : (modo==='cuartel' ? nf(v) : nf(v, v%1?1:0));
+  const nutrientes = [...new Set(riegoTemporada(FERTS, cid).map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  el('content').innerHTML = `${avisoMigracion()}
+    <div class="row" style="margin-bottom:14px;">
+      <div class="seg">${conSect.map(c=>`<button class="${c.id===cid?'on':''}" onclick="RIEGO_VISTA.campo=${c.id};destroyCharts();riego()">${esc(c.nombre)}</button>`).join('')}</div>
+      ${srs.length?`<div class="seg"><button class="${modo==='sector'?'on':''}" onclick="RIEGO_VISTA.modo='sector';destroyCharts();riego()">💧 Por sector de riego</button><button class="${modo==='cuartel'?'on':''}" onclick="RIEGO_VISTA.modo='cuartel';destroyCharts();riego()">🌳 Por cuartel</button></div>`:''}
+      <span class="spacer"></span>
+      ${puedeVerTodo()?`<button class="tbtn" onclick="exportarExcel(['Riego','Riego por sector','Fertilización'])">⬇️ Excel</button>`:''}
+      ${puedeCargar?`<button class="tbtn tbtn-primary" onclick="REG=null;regNuevo('Riego');REG.campo_id=${cid};irA('registrar')">💧 Registrar riego</button><button class="tbtn" onclick="REG=null;regNuevo('Fertilización');REG.campo_id=${cid};irA('registrar')">🧂 Fertilización</button>`:''}
+    </div>
+    ${legacy.length && modo==='sector' ? `<div class="alert a-amber"><span>⚠️</span><div><div class="alert-title">${legacy.length} riego(s) anotados por cuartel completo</div>Se calcularon con el caudal de todo el cuartel. Ábrelos (✏️ en la fila ⚠️ del calendario) y elige las válvulas que realmente regaron.</div></div>`:''}
+    <div class="card"><div class="card-header"><div><div class="card-title">📅 Calendario de riego — ${esc(campo?.nombre||'')}</div>
+      <div class="card-sub">${modo==='sector'?'Horas de riego por válvula y día':'m³ aplicados por cuartel y día (suma de sus sectores de riego)'}${puedeCargar&&modo==='sector'?'. Toca una celda para agregar o corregir.':''}</div></div>
+      <div class="row"><button class="tbtn tbtn-sm" onclick="RIEGO_VISTA.mes=addDays('${RIEGO_VISTA.mes}-01',-1).slice(0,7);riego()">◀</button><b style="min-width:130px;text-align:center;">${mesLabel.charAt(0).toUpperCase()+mesLabel.slice(1)}</b><button class="tbtn tbtn-sm" onclick="RIEGO_VISTA.mes=addDays('${RIEGO_VISTA.mes}-28',5).slice(0,7);riego()">▶</button></div></div>
+      <div style="overflow-x:auto;" id="cal-wrap"><table class="cal"><thead><tr><th class="sec">${modo==='sector'?'Sector de riego':'Cuartel'}</th>${dias.map(d=>{ const dw = new Date(d+'T12:00:00').getDay(); return `<th style="${d===hoy?'color:var(--red)':dw===0?'color:var(--text3)':''}">${'DLMMJVS'[dw]}<br>${parseInt(d.slice(8))}</th>`; }).join('')}<th>Total</th></tr></thead>
+        <tbody>${filas.map(f=>{
+          if (f.header) return `<tr><td class="sec" colspan="${dias.length+2}" style="background:var(--card2);font-size:11.5px;color:var(--text2);font-weight:800;">⚙️ ${esc(f.header)}</td></tr>`;
+          let tot = 0;
+          return `<tr><td class="sec"><b>${esc(f.nombre)}</b></td>${dias.map(d=>{ const v = f.val(d); tot += v;
+            const bg = v ? `background:hsl(212 70% ${Math.round(92-50*Math.min(1,v/maxV))}%);color:${v/maxV>.55?'#fff':'#0f2c52'}` : (d>hoy?'background:#fafbf8':'');
+            const click = puedeCargar && d<=hoy && f.tipo!=='q' ? `onclick="riegoCeldaSR('${f.tipo}',${f.id},'${d}')"` : '';
+            return `<td style="${bg}" ${click} title="${esc(f.nombre)} ${d}: ${v?(modo==='sector'?nf(v,1)+' h':nf(v)+' m³'):'sin riego'}">${v?(modo==='sector'?nf(v,v%1?1:0):nf(v)):''}</td>`; }).join('')}
+            <td style="font-weight:800;cursor:default;">${tot?(modo==='sector'?nf(tot,1):nf(tot)):''}</td></tr>`; }).join('')}</tbody></table></div>
+    </div>
+    ${modo==='sector' ? tablaSectoresRiegoHTML(srs) : tablaCuartelesRiegoHTML(qs, nutrientes)}`;
+  const cw = el('cal-wrap'); if (cw && RIEGO_VISTA.mes===hoy.slice(0,7)) cw.scrollLeft = cw.scrollWidth;
+  if (modo==='cuartel' && qs.length && el('chRiego')) {
+    const acc = qs.map(q=>({ q, a: acumuladoSector(q), ref: kgRefSector(q, RIEGO_VISTA.comparar) }));
+    CHARTS.riego = new Chart(el('chRiego'), { type: 'bar', data: { labels: acc.map(x=>x.q.nombre.slice(0,30)), datasets: [{ label: 'm³/ha acumulados', data: acc.map(x=>x.a.m3ha!=null?Math.round(x.a.m3ha):null), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 22 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, title: { display: true, text: 'm³/ha acumulados en la temporada', align: 'start', color: TXT2 },
+        tooltip: { callbacks: { afterLabel: c=>{ const r = acc[c.dataIndex].ref; return r ? `Kg/ha ref.: ${nf(r.kgha)} · ${nf(c.parsed.x/(r.kgha/1000),1)} m³/t` : ''; } } } },
+        scales: { x: { beginAtZero: true, grid: { color: GRID } }, y: { grid: { display: false } } } } });
+  }
+}
+function tablaSectoresRiegoHTML(srs) {
+  const t = tempAgricola(); const rs = RIEGOS.filter(r=>r.fecha>=t.inicio && r.fecha<=t.fin);
+  return `<div class="card"><div class="card-header"><div><div class="card-title">💧 Acumulado por sector de riego · temporada ${t.label}</div><div class="card-sub">Desde el ${fechaCorta(t.inicio)}. m³ = horas × caudal de la válvula.</div></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Sector de riego</th><th>Cuartel(es)</th><th class="num">Ha</th><th class="num">Caudal m³/h</th><th class="num">Horas</th><th class="num">m³</th><th class="num">m³/ha</th></tr></thead><tbody>
+    ${srs.map(s=>{ const r = rs.filter(x=>x.sector_id===s.id); const h = r.reduce((a,x)=>a+(+x.horas||0),0); const m3 = r.reduce((a,x)=>a+m3Registro(x),0);
+      return `<tr><td style="font-weight:700;">${s.numero?s.numero+' · ':''}${esc(s.nombre)}<div class="small muted">${esc(s.equipo||'')}</div></td><td class="small">${repartoDe(s).map(p=>esc(nombreSector(p.cuartel_id))+` (${nf(p.has,2)} ha)`).join(', ')}</td>
+        <td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,1)}</td><td class="num">${nf(h,1)}</td><td class="num">${nf(m3)}</td><td class="num" style="font-weight:800;">${s.has?nf(m3/s.has):'—'}</td></tr>`; }).join('')}
+    </tbody></table></div></div>`;
+}
+function tablaCuartelesRiegoHTML(qs, nutrientes) {
+  const t = tempAgricola(); const acc = qs.map(q=>({ q, a: acumuladoSector(q), ref: kgRefSector(q, RIEGO_VISTA.comparar) }));
+  return `<div class="card"><div class="card-header"><div><div class="card-title">💧 Agua y fertilizantes acumulados por cuartel · temporada ${t.label}</div><div class="card-sub">Suma de lo anotado en los sectores de riego de cada cuartel, desde el ${fechaCorta(t.inicio)}. Comparado con kilos/ha ${RIEGO_VISTA.comparar==='anterior'?'de la temporada anterior':'estimados (poda)'}.</div></div>
+      <div class="seg"><button class="${RIEGO_VISTA.comparar==='estimado'?'on':''}" onclick="RIEGO_VISTA.comparar='estimado';destroyCharts();riego()">vs producción estimada</button><button class="${RIEGO_VISTA.comparar==='anterior'?'on':''}" onclick="RIEGO_VISTA.comparar='anterior';destroyCharts();riego()">vs temporada anterior</button></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Cuartel</th><th class="num">Horas (prom.)</th><th class="num">m³</th><th class="num">m³/ha</th><th class="num">Kg/ha ${RIEGO_VISTA.comparar==='anterior'?'temp. anterior':'estimados'}</th><th class="num">m³ por tonelada</th>
+      ${nutrientes.map(n=>`<th class="num">${n} kg/ha</th>`).join('')}</tr></thead>
+      <tbody>${acc.map(({q,a,ref})=>{ const srsQ = SECTORES_RIEGO.filter(s=>repartoDe(s).some(p=>p.cuartel_id===q.id));
+        return `<tr><td style="font-weight:700;">${esc(q.nombre)}<div class="small muted">${nf(q.has,2)} ha · ${srsQ.length?srsQ.length+' sector(es) de riego':'sin sectores de riego'}</div></td>
+        <td class="num">${nf(a.horas,1)}</td><td class="num">${nf(a.m3)}</td><td class="num" style="font-weight:800;">${a.m3ha!=null?nf(a.m3ha):'—'}</td>
+        <td class="num ${ref?.fuente==='biblio'?'val-biblio':''}">${ref?nf(ref.kgha):'—'}</td><td class="num">${ref?.kgha&&a.m3ha?nf(a.m3ha/(ref.kgha/1000),1):'—'}</td>
+        ${nutrientes.map(n=>{ const kgha = q.has ? (a.nut[n]||0)/q.has : null; const kgt = a.nut[n]&&ref?.kgha ? kgha/(ref.kgha/1000) : null; return `<td class="num" title="${kgt!=null?nf(kgt,2)+' kg por tonelada':''}">${a.nut[n]?nf(kgha,1):'—'}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>
+    <div class="src-note">Horas (prom.) = horas de riego ponderadas por la superficie de cada sector dentro del cuartel.</div>
+    <div style="height:${Math.max(220, qs.length*34+60)}px;margin-top:16px;"><canvas id="chRiego"></canvas></div></div>`;
+}
+function riegoCeldaSR(tipo, id, fecha) {
+  if (tipo==='leg') { const ex = RIEGOS.find(r=>!r.sector_id && r.cuartel_id===id && r.fecha===fecha); if (ex) return editarRegistroDe('riegos', ex.id); return; }
+  const ex = RIEGOS.find(r=>r.sector_id===id && r.fecha===fecha);
+  if (ex) return editarRegistroDe('riegos', ex.id);
+  const sr = SECTORES_RIEGO.find(x=>x.id===id); regNuevo('Riego'); Object.assign(REG, { campo_id: sr.campo_id, srIds: [id], fecha }); irA('registrar');
+}
+
+// ---------- "Ahora": la lectura más reciente (snapshot del PC o recolección automática) ----------
+function lecturaActual(est) {
+  if (!est) return null;
+  const n = est.nombre.toLowerCase();
+  const snap = getAllReadings().find(r=>(r.station_name||'').toLowerCase()===n) || null;
+  const rec = LECTURAS_RECIENTES.find(r=>(r.station_name||'').toLowerCase()===n) || null;
+  const tSnap = (()=>{ const m = String(WEATHER?.updated_at_human||'').match(/(\d+)\/(\d+)\/(\d+)\s+(\d+):(\d+)/); return m ? `${m[3]}-${pad2(m[2])}-${pad2(m[1])}T${pad2(m[4])}:${m[5]}` : ''; })();
+  const tRec = rec ? String(rec.recorded_at).slice(0,16) : '';
+  if (rec && (!snap || snap.temp_c==null || tRec > tSnap)) return { ...rec, __cuando: fechaCorta(tRec.slice(0,10)) + ' ' + tRec.slice(11,16) };
+  return snap ? { ...snap, __cuando: WEATHER?.updated_at_human } : null;
+}
+
+// ---------- Ajustes → Campos: sectores de riego ----------
+async function _campos_config() {
+  await _campos_config_base();
+  CAMPOS.forEach(c=>{
+    const card = [...el('content').querySelectorAll('.card')].find(k=>k.querySelector('.card-title')?.textContent.includes(c.nombre)); if (!card) return;
+    const srs = sectoresRiegoDe(c.id);
+    card.insertAdjacentHTML('beforeend', `<div class="section-title" style="margin-top:16px;">💧 Sectores de riego (válvulas)</div>
+      ${srs.length?`<div class="table-wrap"><table><thead><tr><th>Equipo</th><th>N°</th><th>Sector</th><th class="num">Ha</th><th class="num">Caudal m³/h</th><th>Riega a</th><th></th></tr></thead><tbody>
+      ${srs.map(s=>`<tr><td class="small">${esc(s.equipo||'—')}</td><td>${s.numero??''}</td><td style="font-weight:700;">${esc(s.nombre)}</td><td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,2)}</td>
+        <td class="small">${repartoDe(s).map(p=>esc(nombreSector(p.cuartel_id))+` ${nf(p.has,2)} ha`).join(', ')}</td><td><button class="tbtn tbtn-sm" onclick="editarSectorRiego(${s.id})">✏️</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sin sectores de riego</div>'}
+      <button class="tbtn tbtn-sm" style="margin-top:8px;" onclick="editarSectorRiego(null,${c.id})">+ Sector de riego</button>`);
+  });
+}
+function editarSectorRiego(id, campoId) {
+  const s = id ? SECTORES_RIEGO.find(x=>x.id===id) : { campo_id: campoId, reparto: [] };
+  const qs = sectoresDe(s.campo_id); const rep = repartoDe(s);
+  showModal(id?`Sector de riego — ${esc(s.nombre)}`:'Nuevo sector de riego', `<div style="display:grid;gap:12px;">
+    <div class="g2"><div><label>Equipo / bomba</label><input id="sr-eq" value="${esc(s.equipo||'')}" placeholder="Ej: Vogt 629 10 HP"></div><div><label>N° sector</label><input id="sr-n" type="number" value="${s.numero??''}"></div></div>
+    <div><label>Nombre</label><input id="sr-nom" value="${esc(s.nombre||'')}"></div>
+    <div class="g2"><div><label>Hectáreas</label><input id="sr-ha" type="number" step="0.01" value="${s.has??''}"></div><div><label>Caudal (m³/h)</label><input id="sr-q" type="number" step="0.01" value="${s.caudal_m3h??''}"></div></div>
+    <div><label>¿Qué cuartel(es) riega y cuántas ha de cada uno?</label>
+      ${qs.map(q=>{ const p = rep.find(x=>x.cuartel_id===q.id); return `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px;"><span style="flex:1;">${esc(q.nombre)}</span><input class="sr-rep" data-q="${q.id}" type="number" step="0.01" style="width:110px;" placeholder="ha" value="${p?p.has:''}"></div>`; }).join('')}
+      <div class="hint">Deja vacío los cuarteles que esta válvula no riega.</div></div></div>`, async()=>{
+    const reparto = [...document.querySelectorAll('.sr-rep')].filter(i=>parseFloat(i.value)>0).map(i=>({ cuartel_id: parseInt(i.dataset.q), has: parseFloat(i.value) }));
+    if (!reparto.length) { alert('Indica al menos un cuartel'); throw new Error('reparto'); }
+    const body = { campo_id: s.campo_id, equipo: el('sr-eq').value||null, numero: parseInt(el('sr-n').value)||null, nombre: el('sr-nom').value.trim(), has: parseFloat(el('sr-ha').value)||reparto.reduce((a,x)=>a+x.has,0), caudal_m3h: parseFloat(el('sr-q').value)||null, reparto };
+    if (!body.nombre) { alert('Falta el nombre'); throw new Error('nombre'); }
+    if (id) await sb('PATCH', `sectores_riego?id=eq.${id}`, body); else await sb('POST', 'sectores_riego', body);
+    await loadAll(); AJ_TAB='campos'; ajustes_render();
+  });
 }
 
 
