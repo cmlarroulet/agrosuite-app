@@ -1633,7 +1633,7 @@ function agregarComparable(rowsA, rowsB) {
 }
 function agregarProd(rows) { const kg = rows.reduce((s,p)=>s+kgTotales(p),0); const ha = rows.reduce((s,p)=>s+haEfectiva(p),0); return { kg, ha, kgha: ha ? kg/ha : null, n: rows.length }; }
 let PROD_VISTA = { grupo: 'campo', metrica: 'kg', campo: 'todos', especie: 'todas' };
-function produccion() {
+function produccionBase() {
   const v = PROD_VISTA;
   const especies = [...new Set(CUARTELES.map(especieDe))].sort();
   const filtrar = q => (v.campo==='todos' || String(q.campo_id)===String(v.campo)) && (v.especie==='todas' || especieDe(q)===v.especie);
@@ -1720,8 +1720,8 @@ async function addProd() {
     <div style="display:grid;gap:12px;">
       <div><label>Cuartel</label><select id="pr-c">${opts}</select></div>
       <div><label>Temporada</label><select id="pr-y">${[0,1,2,3].map(i=>`<option value="${y0-i}">${y0-i}-${String(y0-i+1).slice(-2)}</option>`).join('')}</select></div>
-      <div class="g2"><div><label>Kilos totales</label><input id="pr-kg" type="number" placeholder="Ej: 41436"></div>
-        <div><label>Kilos / ha</label><input id="pr-k" type="number" placeholder="se calcula si lo dejas vacío"></div></div>
+      <div class="g2"><div><label>Kilos totales</label><input id="pr-kg" type="text" inputmode="decimal" placeholder="Ej: 41436"></div>
+        <div><label>Kilos / ha</label><input id="pr-k" type="text" inputmode="decimal" placeholder="se calcula si lo dejas vacío"></div></div>
       <div><label>Notas (bins, totes, observaciones)</label><input id="pr-n" type="text"></div>
       <div class="hint">Si el cuartel ya tiene cosecha en esa temporada, se reemplaza.</div>
     </div>`,async()=>{
@@ -1742,8 +1742,8 @@ async function editProd(cuartel_id, year) {
   const pr=PROD_DATA.find(p=>p.cuartel_id===cuartel_id&&p.year===year);
   showModal(`Cosecha — ${esc(q.nombre||'Cuartel')} · ${year}-${String(year+1).slice(-2)}`,`
     <div style="display:grid;gap:12px;">
-      <div class="g2"><div><label>Kilos totales</label><input id="ep2-kg" type="number" value="${pr?.kg_totales??''}"></div>
-        <div><label>Kilos / ha</label><input id="ep2-k" type="number" value="${pr?.kg_ha??''}"></div></div>
+      <div class="g2"><div><label>Kilos totales</label><input id="ep2-kg" type="text" inputmode="decimal" value="${pr?.kg_totales??''}"></div>
+        <div><label>Kilos / ha</label><input id="ep2-k" type="text" inputmode="decimal" value="${pr?.kg_ha??''}"></div></div>
       <div><label>Notas</label><input id="ep2-n" type="text" value="${esc(pr?.notas||'')}"></div>
       <div class="hint">${q.has?`Superficie del cuartel: ${q.has} ha. `:''}Si completas solo uno de los dos valores, el otro se calcula con la superficie. Para marcar una estimación escribe "Proyectado" al inicio de la nota.</div>
     </div>`,async()=>{
@@ -1793,8 +1793,8 @@ function aj_temporadas() {
       </div></div>
     <div class="card"><div class="card-header"><div><div class="card-title">☀️ Grados día</div><div class="card-sub">Si "hasta" es anterior a "desde", la temporada cruza el año (ej. 1 ago → 31 mar).</div></div></div>
       <div class="form-grid">
-        <div><label>Temperatura base (°C)</label><input id="aj-gb" type="number" step="0.1" value="${a.gd.base}"></div>
-        <div><label>Tope superior (°C, opcional)</label><input id="aj-gt" type="number" step="0.1" value="${a.gd.tope??''}" placeholder="sin tope"></div>
+        <div><label>Temperatura base (°C)</label><input id="aj-gb" type="text" inputmode="decimal" step="0.1" value="${a.gd.base}"></div>
+        <div><label>Tope superior (°C, opcional)</label><input id="aj-gt" type="text" inputmode="decimal" step="0.1" value="${a.gd.tope??''}" placeholder="sin tope"></div>
         <div><label>Desde</label>${selMD('aj-gi', a.gd.inicio)}</div>
         <div><label>Hasta</label>${selMD('aj-gf', a.gd.fin)}</div>
       </div></div>
@@ -1826,7 +1826,7 @@ function toast(msg) {
 }
 async function aj_alertas() {
   const a = aj(); const p = myProfile();
-  const campo = (lbl, id, val, unidad, step=0.5, hint='') => `<div><label>${lbl}</label><div class="row" style="flex-wrap:nowrap;"><input id="${id}" type="number" step="${step}" value="${val}"><span class="small muted" style="white-space:nowrap;">${unidad}</span></div>${hint?`<div class="hint">${hint}</div>`:''}</div>`;
+  const campo = (lbl, id, val, unidad, step=0.5, hint='') => `<div><label>${lbl}</label><div class="row" style="flex-wrap:nowrap;"><input id="${id}" type="text" inputmode="decimal" step="${step}" value="${val}"><span class="small muted" style="white-space:nowrap;">${unidad}</span></div>${hint?`<div class="hint">${hint}</div>`:''}</div>`;
   el('content').innerHTML = ajustes_tabs() + `
     <div class="card"><div class="card-header"><div><div class="card-title">🌧️ Lluvia</div><div class="card-sub">Se avisa cuando la mediana de los modelos supera los mm, o cuando la probabilidad supera el %.</div></div></div>
       <div class="form-grid">${campo('Lluvia importante','th-rain',a.rain_alert_mm,'mm/día',1)}${campo('Probabilidad para avisar','th-rainp',a.rain_prob_pct,'%',5)}${campo('Mínimo para contar como día con lluvia','th-rainmin',a.rain_min_mm,'mm',0.5)}</div></div>
@@ -1888,7 +1888,7 @@ function addFrioAlert(){
       <div><label>Qué medir</label><select id="fa-modelo">
         <option value="utah">❄️ Porciones de frío</option><option value="horas">❄️ Horas frío</option>
         <option value="richardson">❄️ Unidades frío (Richardson)</option><option value="gd">☀️ Grados día</option></select></div>
-      <div><label>Avisar al llegar a</label><input id="fa-val" type="number" placeholder="Ej: 50"></div>
+      <div><label>Avisar al llegar a</label><input id="fa-val" type="text" inputmode="decimal" placeholder="Ej: 50"></div>
       <div><label>Mensaje</label><input id="fa-msg" type="text" placeholder="Ej: aplicar cianamida"></div>
     </div>`,async()=>{
     await sb('POST','frio_alerts',{ usuario_id:myProfile().id, campo_id:parseInt(el('fa-campo').value), modelo:el('fa-modelo').value,
@@ -1946,7 +1946,7 @@ function formEstacion(id) {
         <div class="hint">En weatherlink.com → Account → Generate v2 Key. Queda guardada en tu perfil para que el sincronizador pueda leer la estación.</div></div>
       <div><label>Ubicación</label><div class="row" style="flex-wrap:nowrap;"><input id="fe-q" placeholder="Buscar lugar, ej. Chimbarongo"><button class="tbtn" type="button" onclick="buscarLugar()">Buscar</button><button class="tbtn" type="button" onclick="miUbicacion()">📍</button></div>
         <div id="fe-res" class="small"></div>
-        <div class="g2" style="margin-top:8px;"><div><label>Latitud</label><input id="fe-lat" type="number" step="0.00001" value="${e.lat??''}"></div><div><label>Longitud</label><input id="fe-lon" type="number" step="0.00001" value="${e.lon??''}"></div></div></div>
+        <div class="g2" style="margin-top:8px;"><div><label>Latitud</label><input id="fe-lat" type="text" inputmode="decimal" step="0.00001" value="${e.lat??''}"></div><div><label>Longitud</label><input id="fe-lon" type="text" inputmode="decimal" step="0.00001" value="${e.lon??''}"></div></div></div>
       <div><label>Asignar a campo (opcional)</label><select id="fe-c"><option value="">— ninguno —</option>${CAMPOS.map(c=>`<option value="${c.id}" ${String(e.campo_id)===String(c.id)?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select>
         <div class="hint">El campo pasará a usar esta estación para lluvia, frío y GD.</div></div>
     </div>`, async()=>{
@@ -2212,14 +2212,14 @@ async function editCampo(campo_id) {
           <option value="agroclima" ${c.estacion_tipo!=='davis'?'selected':''}>Agroclima</option>
         </select></div>
       <div id="ec-d" style="display:${c.estacion_tipo==='davis'?'':'none'};display:grid;gap:6px;">
-        <div><label>Station ID</label><input id="ec-sid" type="number" value="${c.davis_station_id||''}"></div>
+        <div><label>Station ID</label><input id="ec-sid" type="text" inputmode="decimal" value="${c.davis_station_id||''}"></div>
         <div><label>API Key</label><input id="ec-key" type="text" value="${c.davis_api_key||''}"></div>
         <div><label>API Secret</label><input id="ec-sec" type="text" value="${c.davis_api_secret||''}"></div>
       </div>
       <div id="ec-a" style="display:${c.estacion_tipo!=='davis'?'':'none'};">
         <label>Código Agroclima</label><input id="ec-cod" type="text" value="${c.agroclima_codigo||''}"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <div><label>Base GD (°C)</label><input id="ec-base" type="number" step="0.1" value="${c.base_grados_dia||10.2}"></div>
+        <div><label>Base GD (°C)</label><input id="ec-base" type="text" inputmode="decimal" step="0.1" value="${c.base_grados_dia||10.2}"></div>
         <div><label>Inicio frío (MM-DD)</label><input id="ec-if" type="text" value="${c.inicio_frio||'05-15'}"></div>
         <div><label>Fin frío (MM-DD)</label><input id="ec-ff" type="text" value="${c.fin_frio||'07-31'}"></div>
         <div><label>Inicio GD (MM-DD)</label><input id="ec-ig" type="text" value="${c.inicio_gd||'08-15'}"></div>
@@ -2249,7 +2249,7 @@ async function addCampo() {
           <option value="agroclima">Agroclima</option><option value="davis">Davis</option></select></div>
       <div id="nc-a"><label>Código Agroclima</label><input id="nc-ac" type="text" placeholder="340070"></div>
       <div id="nc-d" style="display:none;">
-        <div><label>Station ID</label><input id="nc-si" type="number"></div>
+        <div><label>Station ID</label><input id="nc-si" type="text" inputmode="decimal"></div>
         <div><label>API Key</label><input id="nc-k" type="text"></div>
         <div><label>API Secret</label><input id="nc-s" type="text"></div>
       </div>
@@ -2274,12 +2274,12 @@ async function editCuartel(cuartel_id) {
       <div><label>Nombre</label><input id="cq-n" type="text" value="${q.nombre||''}"></div>
       <div><label>Variedad / Frutal</label><input id="cq-v" type="text" value="${q.variedad||''}"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
-        <div><label>Hectáreas</label><input id="cq-h" type="number" step="0.01" value="${q.has||''}"></div>
-        <div><label>DEH (m)</label><input id="cq-deh" type="number" step="0.1" value="${q.deh||''}" oninput="calcPl()"></div>
-        <div><label>DSH (m)</label><input id="cq-dsh" type="number" step="0.1" value="${q.dsh||''}" oninput="calcPl()"></div>
+        <div><label>Hectáreas</label><input id="cq-h" type="text" inputmode="decimal" step="0.01" value="${q.has||''}"></div>
+        <div><label>DEH (m)</label><input id="cq-deh" type="text" inputmode="decimal" step="0.1" value="${q.deh||''}" oninput="calcPl()"></div>
+        <div><label>DSH (m)</label><input id="cq-dsh" type="text" inputmode="decimal" step="0.1" value="${q.dsh||''}" oninput="calcPl()"></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <div><label>Plantas/ha</label><input id="cq-pl" type="number" value="${q.n_plantas||1250}">
+        <div><label>Plantas/ha</label><input id="cq-pl" type="text" inputmode="decimal" value="${q.n_plantas||1250}">
           <div style="font-size:10px;color:var(--text3);">Se calcula solo con DEH y DSH</div></div>
         <div><label>Sistema</label><select id="cq-s">
           ${['Espaldera','Parrón','KGB','UFO','Techo'].map(s=>`<option ${q.sistema===s?'selected':''}>${s}</option>`).join('')}</select></div>
@@ -2306,9 +2306,9 @@ async function addCuartel(campo_id,campo_nombre){
       <div><label>Nombre</label><input id="nq-n" type="text"></div>
       <div><label>Variedad</label><input id="nq-v" type="text"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
-        <div><label>Hectáreas</label><input id="nq-h" type="number" step="0.01"></div>
-        <div><label>DEH (m)</label><input id="nq-deh" type="number" step="0.1"></div>
-        <div><label>DSH (m)</label><input id="nq-dsh" type="number" step="0.1"></div>
+        <div><label>Hectáreas</label><input id="nq-h" type="text" inputmode="decimal" step="0.01"></div>
+        <div><label>DEH (m)</label><input id="nq-deh" type="text" inputmode="decimal" step="0.1"></div>
+        <div><label>DSH (m)</label><input id="nq-dsh" type="text" inputmode="decimal" step="0.1"></div>
       </div>
       <div><label>Sistema</label><select id="nq-s">
         <option>Espaldera</option><option>Parrón</option><option>KGB</option><option>UFO</option><option>Techo</option></select></div>
@@ -2470,6 +2470,7 @@ function exportar(){ AJ_TAB='exportar'; ajustes_render(); }
 // ROLES, LABORES GUIADAS, PODA POR ESPECIE, RIEGO/FERTILIZACIÓN,
 // COSTOS SEMANALES Y EXPORTACIÓN A EXCEL
 // ================================================================
+(()=>{ const pf = Number.parseFloat; window.parseFloat = v => { if (typeof v==='string' && v.includes(',')) { const t = v.trim().replace(/\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'); return pf(t); } return pf(v); }; })();
 let RIEGOS = [], FERTS = [], LABOR_TIPOS = [], SECTORES_RIEGO = [], LECTURAS_RECIENTES = [];
 const SCHEMA = { riegos: true, ferts: true, tipos: true };
 
@@ -2481,13 +2482,20 @@ const ROL_INFO = {
   'Encargado de Riego': { icono: '💧', nav: ['registrar','riego','labores','produccion'], edita: false },
 };
 const ROLES = Object.keys(ROL_INFO);
-function miRol() {
+function rolReal() {
   const r = (myProfile().rol||'').trim();
   if (ROL_INFO[r]) return r;
   if (/agr[oó]nomo|admin/i.test(r)) return 'Administrador';
   if (/gerente/i.test(r)) return 'Gerente Agrícola';
   if (/riego|regante/i.test(r)) return 'Encargado de Riego';
   return 'Jefe de Campo';
+}
+let VER_COMO = (()=>{ try { return sessionStorage.getItem('agro_ver_como')||null; } catch(e) { return null; } })();
+function miRol() { const r = rolReal(); return r==='Administrador' && VER_COMO && ROL_INFO[VER_COMO] ? VER_COMO : r; }
+function verComo(r) {
+  VER_COMO = (r && r!=='Administrador') ? r : null;
+  try { VER_COMO ? sessionStorage.setItem('agro_ver_como', VER_COMO) : sessionStorage.removeItem('agro_ver_como'); } catch(e) {}
+  REG = null; RIEGO_VISTA.modo = null; irA(ROL_INFO[miRol()].nav[0]);
 }
 const esAdmin = () => miRol()==='Administrador';
 const puedeVerTodo = () => ['Administrador','Gerente Agrícola'].includes(miRol());
@@ -2501,7 +2509,10 @@ const NAV_CORTO = { inicio:'Inicio', registrar:'Registrar', clima:'Clima', frio:
 function renderNav() {
   const nav = ROL_INFO[miRol()].nav;
   el('nav').innerHTML = `<div class="nav-section">${nav.map(p=>`<div class="nav-item ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')"><span class="ni">${NAV_DEF[p][0]}</span>${NAV_DEF[p][1]}</div>`).join('')}</div>
-    <div class="nav-section"><div class="nav-label">${ROL_INFO[miRol()].icono} ${miRol()}</div></div>`;
+    <div class="nav-section"><div class="nav-label">${ROL_INFO[miRol()].icono} ${miRol()}</div>
+    ${rolReal()==='Administrador'?`<div style="padding:4px 12px 10px;"><label style="font-size:11px;">👁️ Ver la app como</label><select class="sel" style="width:100%;" onchange="verComo(this.value)">${ROLES.map(r=>`<option ${r===miRol()?'selected':''}>${r}</option>`).join('')}</select></div>`:''}</div>`;
+  let vb = el('vercomo-bar'); if (!vb) { el('content').insertAdjacentHTML('beforebegin', '<div id="vercomo-bar"></div>'); vb = el('vercomo-bar'); }
+  vb.innerHTML = VER_COMO ? `<div style="background:#fff4d6;border-bottom:1px solid #eda100;padding:8px 16px;font-size:13.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo la app como <b>${esc(VER_COMO)}</b> · lo que registres queda a tu nombre <button class="tbtn tbtn-sm" onclick="verComo('Administrador')">Volver a Administrador</button></div>` : '';
   const bn = nav.slice(0, nav.length>5 ? 4 : 5);
   el('bottomnav').innerHTML = bn.map(p=>`<div class="bn ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')"><span>${NAV_DEF[p][0]}</span>${NAV_CORTO[p]}</div>`).join('')
     + (nav.length>5 ? `<div class="bn" onclick="toggleSidebar(true)"><span>☰</span>Más</div>` : '');
@@ -2614,7 +2625,7 @@ function regNuevo(tipo) {
     personal: 'campo', n_personas: 1, nombres: '', contratista: '', costo: '',
     productos: [{producto:'', dosis:''}], mojamiento: '', maquinadas: 1, has_aplicadas: '',
     trato_unidad: 'jornada', trato_valor: '', nutrientes: [{nutriente:'N', kg:''}], kgModo: 'sector',
-    horas: 6, fecha: ymd(hoyLocal()), terminada: true, notas: '', editId: null, editTabla: null, srIds: [] };
+    horas: 6, fecha: ymd(hoyLocal()), fecha_fin: null, kgCosecha: {}, terminada: true, notas: '', editId: null, editTabla: null, srIds: [] };
 }
 function registrar() {
   if (!REG) regNuevo(null);
@@ -2636,7 +2647,7 @@ function regTipo(nombre) {
   setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth', block:'start'}), 50);
 }
 function stepperHTML(id, val, paso=1, min=0) {
-  return `<div class="stepper"><button type="button" onclick="regStep('${id}',-${paso},${min})">−</button><input id="${id}" type="number" inputmode="decimal" value="${val}" step="${paso}" onchange="regSet('${id}',this.value)"><button type="button" onclick="regStep('${id}',${paso},${min})">+</button></div>`;
+  return `<div class="stepper"><button type="button" onclick="regStep('${id}',-${paso},${min})">−</button><input id="${id}" type="text" inputmode="decimal" value="${val}" step="${paso}" onchange="regSet('${id}',this.value)"><button type="button" onclick="regStep('${id}',${paso},${min})">+</button></div>`;
 }
 const REG_CAMPO = { 'rg-np':'n_personas', 'rg-maq':'maquinadas', 'rg-horas':'horas' };
 function regStep(id, d, min) { const i = el(id); const v = Math.max(min, Math.round(((parseFloat(i.value)||0)+d)*10)/10); i.value = v; regSet(id, v); }
@@ -2650,10 +2661,10 @@ function pintarFormRegistro() {
     <div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Dónde?</div>
       <div class="bigbtns" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-bottom:12px;">
         ${CAMPOS.map(c=>`<div class="bigbtn ${REG.campo_id===c.id?'on':''}" onclick="REG.campo_id=${c.id};REG.sectores=[];REG.srIds=[];pintarFormRegistro()">🗺️ ${esc(c.nombre)}</div>`).join('')}</div>
-      ${(esRiego||esFert) && sectoresRiegoDe(REG.campo_id).length ? chipsSectoresRiegoHTML() : secs.length ? `<div class="small muted" style="margin-bottom:8px;">Toca los sectores (puedes elegir varios)</div>
+      ${(esRiego||esFert) && sectoresRiegoDe(REG.campo_id).length ? chipsSectoresRiegoHTML() : secs.length ? `<div class="small muted" style="margin-bottom:8px;">Toca los cuarteles (puedes elegir varios)</div>
         <div class="chips"><div class="chip ${REG.sectores.length===secs.length?'on':''}" onclick="REG.sectores=${REG.sectores.length===secs.length}?[]:${JSON.stringify(secs.map(q=>q.id))};pintarFormRegistro()">✅ Todos</div>
         ${secs.map(q=>`<div class="chip ${REG.sectores.includes(q.id)?'on':''}" onclick="regToggleSector(${q.id})">${esc(q.nombre)}</div>`).join('')}</div>`
-      : '<div class="muted">Este campo aún no tiene sectores cargados.</div>'}
+      : '<div class="muted">Este campo aún no tiene cuarteles cargados.</div>'}
     </div>
     ${(esApl||esGen)?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Quién lo hizo?</div>
       <div class="bigbtns" style="margin-bottom:14px;">
@@ -2662,43 +2673,52 @@ function pintarFormRegistro() {
       ${REG.personal==='contratista'?`<div style="margin-bottom:12px;"><label>Nombre del contratista</label><input class="big-input" list="dl-contratistas" value="${esc(REG.contratista)}" oninput="REG.contratista=this.value" placeholder="Escribe o elige"><datalist id="dl-contratistas">${[...new Set(LABORES_DATA.map(l=>l.contratista).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
       <div style="margin-bottom:12px;"><label>¿Cuántas personas?</label>${stepperHTML('rg-np', REG.n_personas, 1, 1)}</div>
       ${REG.personal==='campo'?`<div><label>Nombres (opcional)</label><input class="big-input" value="${esc(REG.nombres)}" oninput="REG.nombres=this.value" placeholder="Ej: Juan, Pedro"></div>`:''}
-      ${esApl&&REG.personal==='contratista'?`<div style="margin-top:12px;"><label>Costo total del contratista ($)</label><input class="big-input" type="number" inputmode="numeric" value="${REG.costo}" oninput="REG.costo=this.value"></div>`:''}
+      ${esApl&&REG.personal==='contratista'?`<div style="margin-top:12px;"><label>Costo total del contratista ($)</label><input class="big-input" type="text" inputmode="decimal" value="${REG.costo}" oninput="REG.costo=this.value"></div>`:''}
     </div>`:''}
     ${esApl?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Qué se aplicó?</div>
       <div id="rg-prods">${REG.productos.map((p,i)=>`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;">
         <input class="big-input" style="flex:2;" list="dl-productos" placeholder="Producto" value="${esc(p.producto)}" oninput="REG.productos[${i}].producto=this.value">
-        <input class="big-input" style="flex:1;" type="number" inputmode="decimal" placeholder="Dosis /100 L" value="${p.dosis}" oninput="REG.productos[${i}].dosis=this.value">
+        <input class="big-input" style="flex:1;" type="text" inputmode="decimal" placeholder="Dosis /100 L" value="${p.dosis}" oninput="REG.productos[${i}].dosis=this.value">
         ${REG.productos.length>1?`<button class="tbtn" onclick="REG.productos.splice(${i},1);pintarFormRegistro()">✕</button>`:''}</div>`).join('')}</div>
       <datalist id="dl-productos">${[...new Set(LABORES_DATA.flatMap(l=>productosDeLabor(l).map(p=>p.producto)).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
       <button class="tbtn" style="height:44px;font-size:15px;margin-bottom:14px;" onclick="REG.productos.push({producto:'',dosis:''});pintarFormRegistro()">➕ Otro producto</button>
       <div class="small muted" style="margin:-6px 0 12px;">Dosis en cc o g por cada 100 litros de agua</div>
       <div class="g2">
-        <div><label>Mojamiento (litros por hectárea)</label><input class="big-input" type="number" inputmode="numeric" value="${REG.mojamiento}" oninput="REG.mojamiento=this.value" placeholder="Ej: 1500"></div>
+        <div><label>Mojamiento (litros por hectárea)</label><input class="big-input" type="text" inputmode="decimal" value="${REG.mojamiento}" oninput="REG.mojamiento=this.value" placeholder="Ej: 1500"></div>
         ${REG.tipo==='Bomba espalda'
-          ? `<div><label>Hectáreas aplicadas</label><input class="big-input" type="number" inputmode="decimal" value="${REG.has_aplicadas}" oninput="REG.has_aplicadas=this.value"></div>`
+          ? `<div><label>Hectáreas aplicadas</label><input class="big-input" type="text" inputmode="decimal" value="${REG.has_aplicadas}" oninput="REG.has_aplicadas=this.value"></div>`
           : `<div><label>Número de maquinadas</label>${stepperHTML('rg-maq', REG.maquinadas, 1, 0)}</div>`}
       </div></div>`:''}
     ${esGen?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Cómo se paga el trato?</div>
       <div class="bigbtns" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
         ${[['pl','$ por planta'],['ha','$ por hectárea'],['jornada','$ por jornada']].map(([k,l])=>`<div class="bigbtn ${REG.trato_unidad===k?'on':''}" onclick="REG.trato_unidad='${k}';pintarFormRegistro()">${l}</div>`).join('')}</div>
-      <label>Valor del trato ($)</label><input class="big-input" type="number" inputmode="numeric" value="${REG.trato_valor}" oninput="REG.trato_valor=this.value;pintarResumenCosto()" placeholder="Ej: 120">
+      <label>Valor del trato ($)</label><input class="big-input" type="text" inputmode="decimal" value="${REG.trato_valor}" oninput="REG.trato_valor=this.value;pintarResumenCosto()" placeholder="Ej: 120">
       <div id="rg-costo" class="small" style="margin-top:8px;"></div></div>`:''}
     ${esFert?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Qué nutriente y cuántos kilos?</div>
       ${REG.nutrientes.map((x,i)=>`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;">
         <select class="big-input" style="flex:1;" onchange="REG.nutrientes[${i}].nutriente=this.value">${['N','P2O5','K2O','CaO','MgO','S','Zn','B','Fe','Mn'].map(o=>`<option ${x.nutriente===o?'selected':''}>${o}</option>`).join('')}</select>
-        <input class="big-input" style="flex:1;" type="number" inputmode="decimal" placeholder="kg" value="${x.kg}" oninput="REG.nutrientes[${i}].kg=this.value">
+        <input class="big-input" style="flex:1;" type="text" inputmode="decimal" placeholder="kg" value="${x.kg}" oninput="REG.nutrientes[${i}].kg=this.value">
         ${REG.nutrientes.length>1?`<button class="tbtn" onclick="REG.nutrientes.splice(${i},1);pintarFormRegistro()">✕</button>`:''}</div>`).join('')}
       <button class="tbtn" style="height:44px;font-size:15px;margin-bottom:12px;" onclick="REG.nutrientes.push({nutriente:'K2O',kg:''});pintarFormRegistro()">➕ Otro nutriente</button>
-      <div class="bigbtns"><div class="bigbtn ${REG.kgModo==='sector'?'on':''}" onclick="REG.kgModo='sector';pintarFormRegistro()">Kilos en CADA sector</div>
+      <div class="bigbtns"><div class="bigbtn ${REG.kgModo==='sector'?'on':''}" onclick="REG.kgModo='sector';pintarFormRegistro()">Kilos en CADA sector de riego</div>
         <div class="bigbtn ${REG.kgModo==='total'?'on':''}" onclick="REG.kgModo='total';pintarFormRegistro()">Kilos en TOTAL<br><span class="small">(se reparte por hectárea)</span></div></div></div>`:''}
-    ${esRiego?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Cuántas horas regó cada sector?</div>
+    ${esRiego?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Cuántas horas regó cada sector de riego?</div>
       ${stepperHTML('rg-horas', REG.horas, 0.5, 0)}
-      <div class="small muted" style="margin-top:8px;">Se guardan las mismas horas para cada sector elegido. Los m³ se calculan con el caudal del sector.</div></div>`:''}
+      <div class="small muted" style="margin-top:8px;">Se guardan las mismas horas para cada sector de riego elegido. Los m³ se calculan con el caudal de cada sector y se suman a su cuartel.</div></div>`:''}
+    ${REG.tipo==='Cosecha'?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Cuántos kilos se cosecharon?</div>
+      ${REG.sectores.length?REG.sectores.map(id=>`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;"><span style="flex:1;font-weight:700;">${esc(nombreSector(id))}</span><input class="big-input" style="width:150px;" type="text" inputmode="decimal" placeholder="kg" value="${REG.kgCosecha[id]??''}" oninput="REG.kgCosecha[${id}]=this.value"></div>`).join(''):'<div class="muted">Primero elige los cuarteles</div>'}
+      <div class="small muted">Se suma a la producción real de la temporada y se compara con lo estimado.</div></div>`:''}
     <div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Cuándo?</div>
+      ${(esApl||esGen)?`<div class="bigbtns" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px;">
+        <div class="bigbtn ${!REG.fecha_fin?'on':''}" onclick="REG.fecha_fin=null;pintarFormRegistro()">📅 Un día</div>
+        <div class="bigbtn ${REG.fecha_fin?'on':''}" onclick="REG.fecha_fin=REG.fecha_fin||addDays(REG.fecha,1);pintarFormRegistro()">📆 Varios días</div></div>`:''}
+      ${REG.fecha_fin&&(esApl||esGen)?`<div class="g2"><div><label>Desde</label><input class="big-input" type="date" value="${REG.fecha}" onchange="REG.fecha=this.value;if(REG.fecha_fin<REG.fecha)REG.fecha_fin=REG.fecha;pintarFormRegistro()"></div>
+        <div><label>Hasta</label><input class="big-input" type="date" value="${REG.fecha_fin}" onchange="REG.fecha_fin=this.value<REG.fecha?REG.fecha:this.value;pintarFormRegistro()"></div></div>
+        <div class="small muted" style="margin-top:6px;">${diffDays(REG.fecha_fin, REG.fecha)+1} días</div>`:`
       <div class="bigbtns" style="grid-template-columns:repeat(3,1fr);">
         <div class="bigbtn ${REG.fecha===hoy?'on':''}" onclick="REG.fecha='${hoy}';pintarFormRegistro()">Hoy</div>
         <div class="bigbtn ${REG.fecha===ayer?'on':''}" onclick="REG.fecha='${ayer}';pintarFormRegistro()">Ayer</div>
-        <div class="bigbtn ${REG.fecha!==hoy&&REG.fecha!==ayer?'on':''}" style="padding:6px;"><input type="date" value="${REG.fecha}" onchange="REG.fecha=this.value;pintarFormRegistro()" style="border:none;background:transparent;font-size:15px;font-weight:700;text-align:center;color:inherit;"></div></div>
+        <div class="bigbtn ${REG.fecha!==hoy&&REG.fecha!==ayer?'on':''}" style="padding:6px;"><input type="date" value="${REG.fecha}" onchange="REG.fecha=this.value;pintarFormRegistro()" style="border:none;background:transparent;font-size:15px;font-weight:700;text-align:center;color:inherit;"></div></div>`}
       ${(esApl||esGen)?`<div style="margin-top:12px;"><label>¿Se terminó?</label><div class="bigbtns">
         <div class="bigbtn ${REG.terminada?'on':''}" onclick="REG.terminada=true;pintarFormRegistro()">✅ Sí, terminada</div>
         <div class="bigbtn ${!REG.terminada?'on':''}" onclick="REG.terminada=false;pintarFormRegistro()">⏳ Sigue mañana</div></div></div>`:''}
@@ -2729,6 +2749,7 @@ async function guardarRegistro() {
   if (!R.campo_id) return alert('Elige el campo');
   const usaSR = ['riego','fertilizacion'].includes(R.categoria) && sectoresRiegoDe(R.campo_id).length;
   if (usaSR ? !R.srIds.length : !R.sectores.length) return alert('Elige al menos un sector');
+  if (R.fecha_fin && R.fecha_fin < R.fecha) return alert('La fecha "hasta" debe ser después de "desde"');
   btn.disabled = true; btn.textContent = 'Guardando…';
   const uid = myProfile().id;
   try {
@@ -2758,7 +2779,8 @@ async function guardarRegistro() {
       if (R.editId) await sb('PATCH', `fertilizaciones?id=eq.${R.editId}`, filas[0]); else await sb('POST', 'fertilizaciones', filas);
     } else {
       const productos = R.categoria==='aplicacion' ? R.productos.filter(p=>p.producto).map(p=>({producto:p.producto, dosis:parseFloat(p.dosis)||null, unidad_dosis:'/100 L'})) : [];
-      const costo = R.categoria==='general' ? costoTrato(R.trato_unidad, R.trato_valor, R.sectores, R.n_personas) : (R.personal==='contratista' ? (parseFloat(R.costo)||null) : null);
+      const dias = R.fecha_fin ? diffDays(R.fecha_fin, R.fecha)+1 : 1;
+      const costo = R.categoria==='general' ? costoTrato(R.trato_unidad, R.trato_valor, R.sectores, R.n_personas, dias) : (R.personal==='contratista' ? (parseFloat(R.costo)||null) : null);
       const fila = { nombre: R.tipo, categoria: R.categoria, campo_id: R.campo_id, cuartel_id: R.sectores[0], cuartel_ids: R.sectores,
         personal_tipo: R.personal, mano_obra: R.personal, contratista: R.personal==='contratista' ? (R.contratista||null) : null,
         n_personas: R.n_personas, nombres_personas: R.nombres||null,
@@ -2766,14 +2788,16 @@ async function guardarRegistro() {
         mojamiento_lha: parseFloat(R.mojamiento)||null, maquinadas: R.categoria==='aplicacion' && R.tipo!=='Bomba espalda' ? R.maquinadas : null,
         has_aplicadas: R.tipo==='Bomba espalda' ? (parseFloat(R.has_aplicadas)||null) : null,
         trato_unidad: R.categoria==='general' ? R.trato_unidad : null, trato_valor: R.categoria==='general' ? (parseFloat(R.trato_valor)||null) : null,
-        costo_total: costo, fecha_inicio: R.fecha, fecha_fin: R.terminada ? R.fecha : null, terminada: !!R.terminada, notas: R.notas||null, usuario_id: uid };
-      if (R.editId) { const orig = LABORES_DATA.find(l=>l.id===R.editId); if (orig?.fecha_inicio && orig.fecha_inicio < R.fecha) { fila.fecha_inicio = orig.fecha_inicio; if (R.categoria==='general' && R.trato_unidad==='jornada') fila.costo_total = costoTrato('jornada', R.trato_valor, R.sectores, R.n_personas, diffDays(R.fecha, orig.fecha_inicio)+1); } delete fila.usuario_id; await sb('PATCH', `labores?id=eq.${R.editId}`, fila); }
+        costo_total: costo, fecha_inicio: R.fecha, fecha_fin: R.fecha_fin ? R.fecha_fin : (R.terminada ? R.fecha : null), terminada: !!R.terminada, notas: R.notas||null, usuario_id: uid };
+      if (R.tipo==='Cosecha') { const kg = {}; R.sectores.forEach(id=>{ const v = parseFloat(R.kgCosecha[id]); if (v>0) kg[id] = v; }); fila.detalle = { kg_cosecha: kg }; }
+      if (R.editId) { const orig = LABORES_DATA.find(l=>l.id===R.editId); if (!R.fecha_fin && orig?.fecha_inicio && orig.fecha_inicio < R.fecha) { fila.fecha_inicio = orig.fecha_inicio; if (R.categoria==='general' && R.trato_unidad==='jornada') fila.costo_total = costoTrato('jornada', R.trato_valor, R.sectores, R.n_personas, diffDays(R.fecha, orig.fecha_inicio)+1); } delete fila.usuario_id; await sb('PATCH', `labores?id=eq.${R.editId}`, fila); }
       else await sb('POST', 'labores', fila);
     }
     toast('✅ Guardado');
     const tipo = R.tipo, campo = R.campo_id;
     REG = null; regNuevo(null); REG.campo_id = campo;
     await loadAll();
+    if (tipo==='Cosecha') { if (await sincronizarProduccion()) await loadAll(); }
     if (PAGE==='registrar') { el('content').insertAdjacentHTML('afterbegin', `<div class="alert a-green"><span>✅</span><div><div class="alert-title">${esc(tipo)} guardado</div>Ya aparece en ${['Riego','Fertilización'].includes(tipo)?'el calendario de riego':'la carta Gantt'}. <a href="#" onclick="irA('${['Riego','Fertilización'].includes(tipo)?'riego':'labores'}');return false;">Ver →</a></div></div>`); }
   } catch(e) { console.error(e); alert('No se pudo guardar: '+(e.message||e)); btn.disabled = false; btn.textContent = '💾 Guardar'; }
 }
@@ -2805,15 +2829,16 @@ function cargarEnREG(x) {
     regNuevo(r.nombre); const prods = productosDeLabor(r);
     Object.assign(REG, { campo_id: r.campo_id, sectores: idsDeLabor(r), personal: r.personal_tipo || (r.mano_obra==='contratista'?'contratista':'campo'), n_personas: r.n_personas||1,
       nombres: r.nombres_personas||'', contratista: r.contratista||'', costo: r.costo_total||'', productos: prods.length?prods.map(p=>({producto:p.producto, dosis:p.dosis??''})):[{producto:'',dosis:''}],
-      mojamiento: r.mojamiento_lha||'', maquinadas: r.maquinadas??1, has_aplicadas: r.has_aplicadas||'', trato_unidad: r.trato_unidad||'jornada', trato_valor: r.trato_valor||'', terminada: r.terminada!==false, notas: r.notas||'' });
+      mojamiento: r.mojamiento_lha||'', maquinadas: r.maquinadas??1, has_aplicadas: r.has_aplicadas||'', trato_unidad: r.trato_unidad||'jornada', trato_valor: r.trato_valor||'', terminada: r.terminada!==false, notas: r.notas||'',
+      kgCosecha: { ...(r.detalle?.kg_cosecha||{}) }, fecha_fin: (r.fecha_fin && r.fecha_inicio && r.fecha_fin!==r.fecha_inicio) ? r.fecha_fin : null });
   }
 }
-function repetirRegistro(i) { const x = misRegistros()[i]; cargarEnREG(x); REG.fecha = ymd(hoyLocal()); registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50); }
+function repetirRegistro(i) { const x = misRegistros()[i]; cargarEnREG(x); REG.fecha = ymd(hoyLocal()); REG.fecha_fin = null; REG.kgCosecha = {}; registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50); }
 function editarRegistro(i) { const x = misRegistros()[i]; editarRegistroDe(x.tabla, x.r.id); }
 function editarRegistroDe(tabla, id) {
   const r = (tabla==='riegos'?RIEGOS:tabla==='fertilizaciones'?FERTS:LABORES_DATA).find(z=>z.id===id); if (!r) return;
   cargarEnREG({ tabla, r }); REG.editId = id; REG.editTabla = tabla;
-  REG.fecha = tabla==='labores' ? (r.fecha_fin || r.fecha_inicio || ymd(hoyLocal())) : r.fecha;
+  REG.fecha = tabla==='labores' ? (REG.fecha_fin ? r.fecha_inicio : (r.fecha_fin || r.fecha_inicio || ymd(hoyLocal()))) : r.fecha;
   PAGE = 'registrar'; if (!ROL_INFO[miRol()].nav.includes('registrar')) { /* admin/gerente: abrir igual */ }
   destroyCharts(); el('ptitle').textContent = 'Editar registro'; el('season-sel').style.display='none'; el('topbar-extra').innerHTML='';
   registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50);
@@ -3028,14 +3053,14 @@ function editarPoda(qid) {
   const yemas = esp==='Vid' && p.conteo_dardos ? `<div class="hint">Conteo de yemas registrado: ${nf(p.conteo_dardos,1)} yemas/planta</div>` : '';
   showModal(`✂️ Poda — ${esc(q.nombre)} · ${y}-${String(y+1).slice(-2)}`, `<div style="display:grid;gap:12px;">
     <div class="g2">${defs.map(([k,l,d])=>{ const x = P[k]; return `<div><label>${l} ${x?`<span class="src-tag src-${x.fuente}">${x.fuente==='biblio'?'bibliografía':x.fuente==='anterior'?'temp. anterior':'ingresado'}</span>`:''}</label>
-      <input id="pp-${k}" type="number" step="${d?0.1:1}" value="${x?x.v:''}" class="${x?.fuente==='biblio'?'val-biblio':''}" data-orig="${x?x.v:''}" data-fuente="${x?.fuente||''}">
+      <input id="pp-${k}" type="text" inputmode="decimal" step="${d?0.1:1}" value="${x?x.v:''}" class="${x?.fuente==='biblio'?'val-biblio':''}" data-orig="${x?x.v:''}" data-fuente="${x?.fuente||''}">
       <div class="hint">${esc(x?.nota||'')}${x?.teorico!=null?` · Teórico según temporada anterior: <b>${nf(x.teorico,2)}</b>`:''}</div></div>`; }).join('')}</div>${yemas}
     <div><label>Pauta de poda</label><textarea id="pp-pauta" rows="2" placeholder="Ej: dejar 6 ramillas por eje, rebajar a 1,2 m">${esc(p.pauta||'')}</textarea></div>
     <div class="g2"><div><label>Personal</label><select id="pp-pt"><option value="campo" ${p.personal_tipo!=='contratista'?'selected':''}>Gente del campo</option><option value="contratista" ${p.personal_tipo==='contratista'?'selected':''}>Contratista</option></select></div>
       <div><label>Contratista</label><input id="pp-ct" value="${esc(p.contratista||'')}"></div></div>
-    <div class="g3"><div><label>N° personas</label><input id="pp-np" type="number" value="${p.n_personas||''}"></div>
+    <div class="g3"><div><label>N° personas</label><input id="pp-np" type="text" inputmode="decimal" value="${p.n_personas||''}"></div>
       <div><label>Trato</label><select id="pp-tu">${[['pl','$ / planta'],['ha','$ / ha'],['jornada','$ / jornada']].map(([k,l])=>`<option value="${k}" ${p.trato_unidad===k?'selected':''}>${l}</option>`).join('')}</select></div>
-      <div><label>Valor trato $</label><input id="pp-tv" type="number" value="${p.trato_valor||''}"></div></div>
+      <div><label>Valor trato $</label><input id="pp-tv" type="text" inputmode="decimal" value="${p.trato_valor||''}"></div></div>
     <div class="hint">Costo: ${nf(plantasSector(q))} plantas · ${nf(q.has,2)} ha. Con $/jornada se multiplica por el N° de personas.</div>
   </div>`, async()=>{
     const fuentes = {}; const params = { ...(p.parametros||{}) };
@@ -3123,7 +3148,7 @@ function riegoCelda(qid, fecha) {
 }
 function editarCaudal(qid) {
   const q = CUARTELES.find(x=>x.id===qid);
-  showModal(`Caudal — ${esc(q.nombre)}`, `<label>Caudal del sector (m³/h)</label><input id="cq-caudal" type="number" step="0.1" value="${q.caudal_m3h??''}">
+  showModal(`Caudal — ${esc(q.nombre)}`, `<label>Caudal del sector (m³/h)</label><input id="cq-caudal" type="text" inputmode="decimal" step="0.1" value="${q.caudal_m3h??''}">
     <div class="hint">= N° emisores × caudal del emisor (L/h) ÷ 1000. Se usa para convertir horas de riego en m³.</div>`, async()=>{
     await sb('PATCH', `cuarteles_prod?id=eq.${qid}`, { caudal_m3h: parseFloat(el('cq-caudal').value)||null }); await loadAll(); });
 }
@@ -3265,9 +3290,9 @@ function editCuartel(qid, campoId) {
   const q = qid ? CUARTELES.find(x=>x.id===qid) : { campo_id: campoId, n_plantas: 1250 };
   showModal(qid?`Sector — ${esc(q.nombre)}`:'Nuevo sector', `<div style="display:grid;gap:12px;">
     <div class="g2"><div><label>Nombre</label><input id="cq-n" value="${esc(q.nombre||'')}"></div><div><label>Variedad</label><input id="cq-v" value="${esc(q.variedad||'')}"><div class="hint">Define el frutal (ej. Santina → Cerezo, Merlot → Vid)</div></div></div>
-    <div class="g3"><div><label>Hectáreas</label><input id="cq-h" type="number" step="0.01" value="${q.has??''}"></div><div><label>DEH (m)</label><input id="cq-deh" type="number" step="0.1" value="${q.deh??''}" oninput="calcPl()"></div><div><label>DSH (m)</label><input id="cq-dsh" type="number" step="0.1" value="${q.dsh??''}" oninput="calcPl()"></div></div>
-    <div class="g3"><div><label>Plantas/ha</label><input id="cq-pl" type="number" value="${q.n_plantas??''}"></div><div><label>Sistema</label><select id="cq-s">${['Espaldera','Parrón','KGB','UFO','Techo'].map(s=>`<option ${q.sistema===s?'selected':''}>${s}</option>`).join('')}</select></div>
-      <div><label>Caudal (m³/h)</label><input id="cq-caudal" type="number" step="0.1" value="${q.caudal_m3h??''}"></div></div></div>`, async()=>{
+    <div class="g3"><div><label>Hectáreas</label><input id="cq-h" type="text" inputmode="decimal" step="0.01" value="${q.has??''}"></div><div><label>DEH (m)</label><input id="cq-deh" type="text" inputmode="decimal" step="0.1" value="${q.deh??''}" oninput="calcPl()"></div><div><label>DSH (m)</label><input id="cq-dsh" type="text" inputmode="decimal" step="0.1" value="${q.dsh??''}" oninput="calcPl()"></div></div>
+    <div class="g3"><div><label>Plantas/ha</label><input id="cq-pl" type="text" inputmode="decimal" value="${q.n_plantas??''}"></div><div><label>Sistema</label><select id="cq-s">${['Espaldera','Parrón','KGB','UFO','Techo'].map(s=>`<option ${q.sistema===s?'selected':''}>${s}</option>`).join('')}</select></div>
+      <div><label>Caudal (m³/h)</label><input id="cq-caudal" type="text" inputmode="decimal" step="0.1" value="${q.caudal_m3h??''}"></div></div></div>`, async()=>{
     const deh = parseFloat(el('cq-deh').value)||null, dsh = parseFloat(el('cq-dsh').value)||null;
     const body = { nombre: el('cq-n').value, variedad: el('cq-v').value, has: parseFloat(el('cq-h').value)||null, deh, dsh,
       n_plantas: deh&&dsh ? Math.round(10000/(deh*dsh)) : (parseInt(el('cq-pl').value)||null), sistema: el('cq-s').value };
@@ -3373,9 +3398,9 @@ async function guardarFenologia() {
 
 
 // ================================================================
-// RIEGO POR SECTOR DE RIEGO (válvula) → acumulado por cuartel
+// RIEGO POR SECTOR DE RIEGO → la suma de los sectores forma el cuartel
 // ----------------------------------------------------------------
-// El encargado de riego anota horas por sector de riego (cada válvula, con su
+// El encargado de riego anota horas por sector de riego (con su
 // caudal real). Un sector puede cubrir parte de uno o varios cuarteles
 // (reparto en hectáreas). Para el resto de usuarios, los m³ y fertilizantes
 // de cada sector se suman a su(s) cuartel(es) según ese reparto.
@@ -3400,7 +3425,7 @@ function m3Registro(r) {
 }
 function chipsSectoresRiegoHTML() {
   const srs = sectoresRiegoDe(REG.campo_id); const equipos = [...new Set(srs.map(s=>s.equipo||'Sin equipo'))];
-  return `<div class="small muted" style="margin-bottom:8px;">Toca las válvulas que regaste (puedes elegir varias)</div>
+  return `<div class="small muted" style="margin-bottom:8px;">Toca los sectores de riego (puedes elegir varios). La suma de los sectores forma el cuartel.</div>
     ${equipos.map(eq=>{ const lista = srs.filter(s=>(s.equipo||'Sin equipo')===eq); const todos = lista.every(s=>REG.srIds.includes(s.id));
       return `<div style="margin-bottom:12px;"><div class="small" style="font-weight:800;color:var(--text2);margin-bottom:6px;">⚙️ ${esc(eq)}</div>
         <div class="chips"><div class="chip ${todos?'on':''}" onclick="srTodos('${esc(eq).replace(/'/g,"\\'")}')">✅ Todo el equipo</div>
@@ -3424,16 +3449,17 @@ function riego() {
   const puedeCargar = esAdmin() || miRol()==='Encargado de Riego';
   const t = tempAgricola();
   const rMes = RIEGOS.filter(r=>r.campo_id===cid && r.fecha.startsWith(RIEGO_VISTA.mes));
+  const fMes = FERTS.filter(f=>f.campo_id===cid && f.fecha.startsWith(RIEGO_VISTA.mes));
   const legacy = RIEGOS.filter(r=>r.campo_id===cid && !r.sector_id && r.fecha>=t.inicio && r.fecha<=t.fin);
   // filas del calendario
   let filas = [];
   if (modo==='sector') {
     const equipos = [...new Set(srs.map(s=>s.equipo||'Sin equipo'))];
-    equipos.forEach(eq=>{ filas.push({ header: eq }); srs.filter(s=>(s.equipo||'Sin equipo')===eq).forEach(s=>filas.push({ tipo: 'sr', id: s.id, nombre: `${s.numero?s.numero+' · ':''}${s.nombre}`, val: d => rMes.filter(r=>r.sector_id===s.id && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); });
+    equipos.forEach(eq=>{ filas.push({ header: eq }); srs.filter(s=>(s.equipo||'Sin equipo')===eq).forEach(s=>filas.push({ tipo: 'sr', id: s.id, nombre: `${s.numero?s.numero+' · ':''}${s.nombre}`, fert: d => fMes.filter(f=>f.sector_id===s.id && f.fecha===d).map(f=>`${f.nutriente} ${nf(f.kg,1)} kg`), val: d => rMes.filter(r=>r.sector_id===s.id && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); });
     const legQs = [...new Set(rMes.filter(r=>!r.sector_id).map(r=>r.cuartel_id))];
     if (legQs.length) { filas.push({ header: 'Registrado por cuartel completo (antiguo)' }); legQs.forEach(qid=>filas.push({ tipo: 'leg', id: qid, nombre: '⚠️ '+nombreSector(qid), val: d => rMes.filter(r=>!r.sector_id && r.cuartel_id===qid && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); }
   } else {
-    qs.forEach(q=>filas.push({ tipo: 'q', id: q.id, nombre: q.nombre, val: d => rMes.filter(r=>r.fecha===d).reduce((a,r)=>{ const sh = shareCuartel(r, q); return a + (sh ? m3Registro(r)*sh.frac : 0); }, 0) }));
+    qs.forEach(q=>filas.push({ tipo: 'q', id: q.id, nombre: q.nombre, fert: d => { const t = {}; fMes.filter(f=>f.fecha===d).forEach(f=>{ const sh = shareCuartel(f, q); if (sh) t[f.nutriente] = (t[f.nutriente]||0) + (+f.kg||0)*sh.frac; }); return Object.entries(t).map(([n,k])=>`${n} ${nf(k,1)} kg`); }, val: d => rMes.filter(r=>r.fecha===d).reduce((a,r)=>{ const sh = shareCuartel(r, q); return a + (sh ? m3Registro(r)*sh.frac : 0); }, 0) }));
   }
   const vals = filas.filter(f=>!f.header).flatMap(f=>dias.map(d=>f.val(d)));
   const maxV = Math.max(1, ...vals);
@@ -3447,9 +3473,9 @@ function riego() {
       ${puedeVerTodo()?`<button class="tbtn" onclick="exportarExcel(['Riego','Riego por sector','Fertilización'])">⬇️ Excel</button>`:''}
       ${puedeCargar?`<button class="tbtn tbtn-primary" onclick="REG=null;regNuevo('Riego');REG.campo_id=${cid};irA('registrar')">💧 Registrar riego</button><button class="tbtn" onclick="REG=null;regNuevo('Fertilización');REG.campo_id=${cid};irA('registrar')">🧂 Fertilización</button>`:''}
     </div>
-    ${legacy.length && modo==='sector' ? `<div class="alert a-amber"><span>⚠️</span><div><div class="alert-title">${legacy.length} riego(s) anotados por cuartel completo</div>Se calcularon con el caudal de todo el cuartel. Ábrelos (✏️ en la fila ⚠️ del calendario) y elige las válvulas que realmente regaron.</div></div>`:''}
+    ${legacy.length && modo==='sector' ? `<div class="alert a-amber"><span>⚠️</span><div><div class="alert-title">${legacy.length} riego(s) anotados por cuartel completo</div>Se calcularon con el caudal de todo el cuartel. Ábrelos (✏️ en la fila ⚠️ del calendario) y elige los sectores de riego que realmente regaron.</div></div>`:''}
     <div class="card"><div class="card-header"><div><div class="card-title">📅 Calendario de riego — ${esc(campo?.nombre||'')}</div>
-      <div class="card-sub">${modo==='sector'?'Horas de riego por válvula y día':'m³ aplicados por cuartel y día (suma de sus sectores de riego)'}${puedeCargar&&modo==='sector'?'. Toca una celda para agregar o corregir.':''}</div></div>
+      <div class="card-sub">${modo==='sector'?'Horas de riego por sector de riego y día':'m³ aplicados por cuartel y día (suma de sus sectores de riego)'}${puedeCargar&&modo==='sector'?'. Toca una celda para agregar o corregir.':''}</div></div>
       <div class="row"><button class="tbtn tbtn-sm" onclick="RIEGO_VISTA.mes=addDays('${RIEGO_VISTA.mes}-01',-1).slice(0,7);riego()">◀</button><b style="min-width:130px;text-align:center;">${mesLabel.charAt(0).toUpperCase()+mesLabel.slice(1)}</b><button class="tbtn tbtn-sm" onclick="RIEGO_VISTA.mes=addDays('${RIEGO_VISTA.mes}-28',5).slice(0,7);riego()">▶</button></div></div>
       <div style="overflow-x:auto;" id="cal-wrap"><table class="cal"><thead><tr><th class="sec">${modo==='sector'?'Sector de riego':'Cuartel'}</th>${dias.map(d=>{ const dw = new Date(d+'T12:00:00').getDay(); return `<th style="${d===hoy?'color:var(--red)':dw===0?'color:var(--text3)':''}">${'DLMMJVS'[dw]}<br>${parseInt(d.slice(8))}</th>`; }).join('')}<th>Total</th></tr></thead>
         <tbody>${filas.map(f=>{
@@ -3458,9 +3484,11 @@ function riego() {
           return `<tr><td class="sec"><b>${esc(f.nombre)}</b></td>${dias.map(d=>{ const v = f.val(d); tot += v;
             const bg = v ? `background:hsl(212 70% ${Math.round(92-50*Math.min(1,v/maxV))}%);color:${v/maxV>.55?'#fff':'#0f2c52'}` : (d>hoy?'background:#fafbf8':'');
             const click = puedeCargar && d<=hoy && f.tipo!=='q' ? `onclick="riegoCeldaSR('${f.tipo}',${f.id},'${d}')"` : '';
-            return `<td style="${bg}" ${click} title="${esc(f.nombre)} ${d}: ${v?(modo==='sector'?nf(v,1)+' h':nf(v)+' m³'):'sin riego'}">${v?(modo==='sector'?nf(v,v%1?1:0):nf(v)):''}</td>`; }).join('')}
+            const fe = f.fert ? f.fert(d) : [];
+            return `<td style="${bg}" ${click} title="${esc(f.nombre)} ${d}: ${v?(modo==='sector'?nf(v,1)+' h':nf(v)+' m³'):'sin riego'}${fe.length?' · Fertilización: '+esc(fe.join(', ')):''}">${v?(modo==='sector'?nf(v,v%1?1:0):nf(v)):''}${fe.length?'<div style="font-size:9px;line-height:1;">🧂</div>':''}</td>`; }).join('')}
             <td style="font-weight:800;cursor:default;">${tot?(modo==='sector'?nf(tot,1):nf(tot)):''}</td></tr>`; }).join('')}</tbody></table></div>
     </div>
+    <div class="src-note" style="margin:-6px 0 14px;">🧂 = día con fertilización (pasa el dedo o el mouse sobre la celda para ver los kilos).</div>
     ${modo==='sector' ? tablaSectoresRiegoHTML(srs) : tablaCuartelesRiegoHTML(qs, nutrientes)}`;
   const cw = el('cal-wrap'); if (cw && RIEGO_VISTA.mes===hoy.slice(0,7)) cw.scrollLeft = cw.scrollWidth;
   if (modo==='cuartel' && qs.length && el('chRiego')) {
@@ -3473,11 +3501,13 @@ function riego() {
 }
 function tablaSectoresRiegoHTML(srs) {
   const t = tempAgricola(); const rs = RIEGOS.filter(r=>r.fecha>=t.inicio && r.fecha<=t.fin);
-  return `<div class="card"><div class="card-header"><div><div class="card-title">💧 Acumulado por sector de riego · temporada ${t.label}</div><div class="card-sub">Desde el ${fechaCorta(t.inicio)}. m³ = horas × caudal de la válvula.</div></div></div>
-    <div class="table-wrap"><table><thead><tr><th>Sector de riego</th><th>Cuartel(es)</th><th class="num">Ha</th><th class="num">Caudal m³/h</th><th class="num">Horas</th><th class="num">m³</th><th class="num">m³/ha</th></tr></thead><tbody>
+  const fs = FERTS.filter(f=>f.fecha>=t.inicio && f.fecha<=t.fin && f.sector_id && srs.some(s=>s.id===f.sector_id));
+  const nuts = [...new Set(fs.map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  return `<div class="card"><div class="card-header"><div><div class="card-title">💧 Acumulado por sector de riego · temporada ${t.label}</div><div class="card-sub">Desde el ${fechaCorta(t.inicio)}. m³ = horas × caudal del sector de riego. Fertilizantes en kg por hectárea del sector.</div></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Sector de riego</th><th>Cuartel(es)</th><th class="num">Ha</th><th class="num">Caudal m³/h</th><th class="num">Horas</th><th class="num">m³</th><th class="num">m³/ha</th>${nuts.map(n=>`<th class="num">${n} kg/ha</th>`).join('')}</tr></thead><tbody>
     ${srs.map(s=>{ const r = rs.filter(x=>x.sector_id===s.id); const h = r.reduce((a,x)=>a+(+x.horas||0),0); const m3 = r.reduce((a,x)=>a+m3Registro(x),0);
       return `<tr><td style="font-weight:700;">${s.numero?s.numero+' · ':''}${esc(s.nombre)}<div class="small muted">${esc(s.equipo||'')}</div></td><td class="small">${repartoDe(s).map(p=>esc(nombreSector(p.cuartel_id))+` (${nf(p.has,2)} ha)`).join(', ')}</td>
-        <td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,1)}</td><td class="num">${nf(h,1)}</td><td class="num">${nf(m3)}</td><td class="num" style="font-weight:800;">${s.has?nf(m3/s.has):'—'}</td></tr>`; }).join('')}
+        <td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,1)}</td><td class="num">${nf(h,1)}</td><td class="num">${nf(m3)}</td><td class="num" style="font-weight:800;">${s.has?nf(m3/s.has):'—'}</td>${nuts.map(n=>{ const kg = fs.filter(f=>f.sector_id===s.id && f.nutriente===n).reduce((a,f)=>a+(+f.kg||0),0); return `<td class="num" title="${kg?nf(kg,1)+' kg en el sector':''}">${kg&&s.has?nf(kg/s.has,1):'—'}</td>`; }).join('')}</tr>`; }).join('')}
     </tbody></table></div></div>`;
 }
 function tablaCuartelesRiegoHTML(qs, nutrientes) {
@@ -3519,7 +3549,7 @@ async function _campos_config() {
   CAMPOS.forEach(c=>{
     const card = [...el('content').querySelectorAll('.card')].find(k=>k.querySelector('.card-title')?.textContent.includes(c.nombre)); if (!card) return;
     const srs = sectoresRiegoDe(c.id);
-    card.insertAdjacentHTML('beforeend', `<div class="section-title" style="margin-top:16px;">💧 Sectores de riego (válvulas)</div>
+    card.insertAdjacentHTML('beforeend', `<div class="section-title" style="margin-top:16px;">💧 Sectores de riego (su suma forma el cuartel)</div>
       ${srs.length?`<div class="table-wrap"><table><thead><tr><th>Equipo</th><th>N°</th><th>Sector</th><th class="num">Ha</th><th class="num">Caudal m³/h</th><th>Riega a</th><th></th></tr></thead><tbody>
       ${srs.map(s=>`<tr><td class="small">${esc(s.equipo||'—')}</td><td>${s.numero??''}</td><td style="font-weight:700;">${esc(s.nombre)}</td><td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,2)}</td>
         <td class="small">${repartoDe(s).map(p=>esc(nombreSector(p.cuartel_id))+` ${nf(p.has,2)} ha`).join(', ')}</td><td><button class="tbtn tbtn-sm" onclick="editarSectorRiego(${s.id})">✏️</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Sin sectores de riego</div>'}
@@ -3530,12 +3560,12 @@ function editarSectorRiego(id, campoId) {
   const s = id ? SECTORES_RIEGO.find(x=>x.id===id) : { campo_id: campoId, reparto: [] };
   const qs = sectoresDe(s.campo_id); const rep = repartoDe(s);
   showModal(id?`Sector de riego — ${esc(s.nombre)}`:'Nuevo sector de riego', `<div style="display:grid;gap:12px;">
-    <div class="g2"><div><label>Equipo / bomba</label><input id="sr-eq" value="${esc(s.equipo||'')}" placeholder="Ej: Vogt 629 10 HP"></div><div><label>N° sector</label><input id="sr-n" type="number" value="${s.numero??''}"></div></div>
+    <div class="g2"><div><label>Equipo / bomba</label><input id="sr-eq" value="${esc(s.equipo||'')}" placeholder="Ej: Vogt 629 10 HP"></div><div><label>N° sector</label><input id="sr-n" type="text" inputmode="decimal" value="${s.numero??''}"></div></div>
     <div><label>Nombre</label><input id="sr-nom" value="${esc(s.nombre||'')}"></div>
-    <div class="g2"><div><label>Hectáreas</label><input id="sr-ha" type="number" step="0.01" value="${s.has??''}"></div><div><label>Caudal (m³/h)</label><input id="sr-q" type="number" step="0.01" value="${s.caudal_m3h??''}"></div></div>
+    <div class="g2"><div><label>Hectáreas</label><input id="sr-ha" type="text" inputmode="decimal" step="0.01" value="${s.has??''}"></div><div><label>Caudal (m³/h)</label><input id="sr-q" type="text" inputmode="decimal" step="0.01" value="${s.caudal_m3h??''}"></div></div>
     <div><label>¿Qué cuartel(es) riega y cuántas ha de cada uno?</label>
-      ${qs.map(q=>{ const p = rep.find(x=>x.cuartel_id===q.id); return `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px;"><span style="flex:1;">${esc(q.nombre)}</span><input class="sr-rep" data-q="${q.id}" type="number" step="0.01" style="width:110px;" placeholder="ha" value="${p?p.has:''}"></div>`; }).join('')}
-      <div class="hint">Deja vacío los cuarteles que esta válvula no riega.</div></div></div>`, async()=>{
+      ${qs.map(q=>{ const p = rep.find(x=>x.cuartel_id===q.id); return `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px;"><span style="flex:1;">${esc(q.nombre)}</span><input class="sr-rep" data-q="${q.id}" type="text" inputmode="decimal" step="0.01" style="width:110px;" placeholder="ha" value="${p?p.has:''}"></div>`; }).join('')}
+      <div class="hint">Deja vacío los cuarteles que este sector de riego no riega.</div></div></div>`, async()=>{
     const reparto = [...document.querySelectorAll('.sr-rep')].filter(i=>parseFloat(i.value)>0).map(i=>({ cuartel_id: parseInt(i.dataset.q), has: parseFloat(i.value) }));
     if (!reparto.length) { alert('Indica al menos un cuartel'); throw new Error('reparto'); }
     const body = { campo_id: s.campo_id, equipo: el('sr-eq').value||null, numero: parseInt(el('sr-n').value)||null, nombre: el('sr-nom').value.trim(), has: parseFloat(el('sr-ha').value)||reparto.reduce((a,x)=>a+x.has,0), caudal_m3h: parseFloat(el('sr-q').value)||null, reparto };
@@ -3543,6 +3573,73 @@ function editarSectorRiego(id, campoId) {
     if (id) await sb('PATCH', `sectores_riego?id=eq.${id}`, body); else await sb('POST', 'sectores_riego', body);
     await loadAll(); AJ_TAB='campos'; ajustes_render();
   });
+}
+
+// ================================================================
+// PRODUCCIÓN: estimado (poda) vs real (cosecha registrada en labores)
+// ================================================================
+function cosechaLabores(qid, y) {
+  const t = tempAgricola(y); let kg = 0, n = 0;
+  LABORES_DATA.forEach(l=>{ if (!/cosecha/i.test(l.nombre||'')) return; const f = l.fecha_inicio||''; if (f<t.inicio || f>t.fin) return;
+    const v = parseFloat(l.detalle?.kg_cosecha?.[qid]); if (v>0) { kg += v; n++; } });
+  return n ? kg : null;
+}
+function realTemporada(q, y) {
+  const kl = cosechaLabores(q.id, y); if (kl!=null) return { kg: kl, kgha: q.has ? kl/q.has : null, fuente: 'labores' };
+  const p = prodReal(q.id, y); if (p) return { kg: kgTotales(p), kgha: p.kg_ha, fuente: 'registro' };
+  return null;
+}
+// Deja la suma de las cosechas de labores como producción real de la temporada
+async function sincronizarProduccion() {
+  const y = anioActualTemporada(); let cambios = 0;
+  for (const q of CUARTELES) {
+    const kl = cosechaLabores(q.id, y); if (kl==null) continue;
+    const ex = PROD_DATA.find(p=>p.cuartel_id===q.id && p.year===y);
+    if (ex && !esProyeccion(ex) && !/labores de cosecha/i.test(ex.notas||'')) continue; // no pisar un registro manual
+    const body = { cuartel_id: q.id, year: y, kg_totales: Math.round(kl), kg_ha: q.has ? Math.round(kl/q.has) : null, notas: 'Labores de cosecha', usuario_id: myProfile().id };
+    if (ex?.id) await sb('PATCH', `produccion_prod?id=eq.${ex.id}`, body); else await sb('POST', 'produccion_prod', body);
+    cambios++;
+  }
+  return cambios;
+}
+let PROD_EST_Y = null;
+function produccion() {
+  produccionBase();
+  const y = PROD_EST_Y ?? anioActualTemporada(); const lbl = y => `${y}-${String(y+1).slice(-2)}`;
+  const v = PROD_VISTA;
+  const qs = CUARTELES.filter(q=>(v.campo==='todos' || String(q.campo_id)===String(v.campo)) && (v.especie==='todas' || especieDe(q)===v.especie));
+  const filas = qs.map(q=>({ q, est: estimadoKgHa(q, y), real: realTemporada(q, y) })).filter(x=>x.est || x.real);
+  const tot = filas.reduce((a,x)=>{ if (x.est) { a.ekg += x.est.kgha*(x.q.has||0); a.eha += x.q.has||0; } if (x.real) { a.rkg += x.real.kg; } if (x.est && x.real) { a.cE += x.est.kgha*(x.q.has||0); a.cR += x.real.kg; } return a; }, { ekg:0, eha:0, rkg:0, cE:0, cR:0 });
+  const pct = (r, e) => e ? Math.round(100*r/e) : null;
+  const badge = p => p==null ? '—' : `<span class="tbadge ${p>=95?'tb-green':p>=75?'tb-amber':'tb-red'}">${p}%</span>`;
+  const anios = [anioActualTemporada(), anioActualTemporada()-1, anioActualTemporada()-2];
+  const fuenteEst = e => e.fuente==='anterior' ? ' title="Sin datos de poda: se usa la cosecha de la temporada anterior"' : e.fuente==='biblio' ? ' class="val-biblio" title="Incluye valores de bibliografía"' : '';
+  const html = `<div class="card">
+    <div class="card-header"><div><div class="card-title">🎯 Estimado vs real · temporada ${lbl(y)}</div>
+      <div class="card-sub">Estimado = conteos de poda (dardos, cargadores o frutos). Real = kilos anotados en las labores de <b>Cosecha</b> (o la cosecha ingresada a mano).</div></div>
+      <div class="seg">${anios.map(a=>`<button class="${a===y?'on':''}" onclick="PROD_EST_Y=${a};destroyCharts();produccion()">${lbl(a)}</button>`).join('')}</div></div>
+    ${filas.length?`<div class="kpi-grid" style="margin-bottom:12px;">
+      <div class="metric"><div class="metric-label">Estimado</div><div class="metric-val">${nf(tot.ekg)}<small>kg</small></div><div class="metric-sub">${tot.eha?nf(tot.ekg/tot.eha):'—'} kg/ha</div></div>
+      <div class="metric"><div class="metric-label">Cosechado</div><div class="metric-val">${nf(tot.rkg)}<small>kg</small></div><div class="metric-sub">${filas.filter(x=>x.real).length} cuartel(es) con cosecha</div></div>
+      <div class="metric"><div class="metric-label">Real / estimado</div><div class="metric-val">${pct(tot.cR, tot.cE)??'—'}<small>${tot.cE?'%':''}</small></div><div class="metric-sub">solo cuarteles con ambos datos</div></div></div>
+    <div style="height:${Math.max(220, filas.length*38+60)}px;"><canvas id="chEstReal"></canvas></div>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;font-weight:700;">Ver detalle por cuartel</summary>
+    <div class="table-wrap" style="margin-top:8px;"><table><thead><tr><th>Cuartel</th><th class="num">Ha</th><th class="num">Estimado kg/ha</th><th class="num">Estimado kg</th><th class="num">Real kg</th><th class="num">Real kg/ha</th><th class="num">Real / estimado</th></tr></thead>
+      <tbody>${filas.map(({q,est,real})=>`<tr><td style="font-weight:700;">${esc(q.nombre)}<div class="small muted">${esc(CAMPOS.find(c=>c.id===q.campo_id)?.nombre||'')}</div></td><td class="num">${nf(q.has,2)}</td>
+        <td class="num"><span${est?fuenteEst(est):''}>${est?nf(est.kgha):'—'}</span></td><td class="num">${est?nf(est.kgha*(q.has||0)):'—'}</td>
+        <td class="num" style="font-weight:800;">${real?nf(real.kg):'—'}</td><td class="num">${real?.kgha?nf(real.kgha):'—'}</td><td class="num">${badge(est&&real?pct(real.kg, est.kgha*(q.has||0)):null)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="src-note">En rojo: estimación con valores de bibliografía. Para anotar la cosecha real: Registrar → Cosecha → kilos por cuartel.</div></details>`
+    : '<div class="empty">Sin estimación ni cosecha para esta temporada. Carga los conteos en Poda o registra una Cosecha.</div>'}</div>`;
+  el('content').insertAdjacentHTML('afterbegin', html);
+  if (filas.length && el('chEstReal')) {
+    CHARTS.estreal = new Chart(el('chEstReal'), { type: 'bar', data: { labels: filas.map(x=>x.q.nombre.length>30?x.q.nombre.slice(0,29)+'…':x.q.nombre),
+      datasets: [{ label: 'Estimado', data: filas.map(x=>x.est?Math.round(x.est.kgha):null), backgroundColor: '#b9c4d0', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 },
+                 { label: 'Real', data: filas.map(x=>x.real?.kgha?Math.round(x.real.kgha):null), backgroundColor: '#1baf7a', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: true, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } }, title: { display: true, text: 'Kilos por hectárea', align: 'start', color: TXT2 },
+          tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${nf(c.parsed.x)} kg/ha` } } },
+        scales: { x: { beginAtZero: true, grid: { color: GRID }, ticks: { callback: v=>nf(v) } }, y: { grid: { display: false } } } } });
+  }
 }
 
 
