@@ -2476,9 +2476,9 @@ const SCHEMA = { riegos: true, ferts: true, tipos: true };
 
 // ---------- Roles ----------
 const ROL_INFO = {
-  'Administrador':      { icono: '🛡️', nav: ['inicio','registrar','clima','frio','produccion','poda','labores','riego','costos','ajustes'], edita: true },
-  'Gerente Agrícola':   { icono: '📈', nav: ['inicio','clima','frio','produccion','riego','labores','poda','costos','ajustes'], edita: false },
-  'Jefe de Campo':      { icono: '👷', nav: ['registrar','labores','riego','produccion'], edita: false },
+  'Administrador':      { icono: '🛡️', nav: ['inicio','registrar','tareas','clima','frio','produccion','poda','labores','riego','costos','ajustes'], edita: true },
+  'Gerente Agrícola':   { icono: '📈', nav: ['inicio','tareas','clima','frio','produccion','riego','labores','poda','costos','ajustes'], edita: false },
+  'Jefe de Campo':      { icono: '👷', nav: ['tareas','registrar','labores','riego','produccion'], edita: false },
   'Encargado de Riego': { icono: '💧', nav: ['registrar','riego','labores','produccion'], edita: false },
 };
 const ROLES = Object.keys(ROL_INFO);
@@ -2501,24 +2501,25 @@ const esAdmin = () => miRol()==='Administrador';
 const puedeVerTodo = () => ['Administrador','Gerente Agrícola'].includes(miRol());
 function puedeEditarRegistro(r) { return esAdmin() || (r && r.usuario_id === myProfile().id); }
 const NAV_DEF = {
-  inicio: ['🏠','Inicio'], registrar: ['➕','Registrar'], clima: ['🌦️','Pronóstico y alertas'], frio: ['❄️','Frío, GD y lluvia'],
+  inicio: ['🏠','Inicio'], registrar: ['➕','Registrar'], tareas: ['📌','Tareas'], clima: ['🌦️','Pronóstico y alertas'], frio: ['❄️','Frío, GD y lluvia'],
   produccion: ['📊','Producción'], poda: ['✂️','Poda'], labores: ['📋','Labores, Gantt y fenología'], riego: ['💧','Riego y fertilización'],
   costos: ['💰','Costos'], fenologia: ['🌸','Fenología'], ajustes: ['⚙️','Ajustes'],
 };
-const NAV_CORTO = { inicio:'Inicio', registrar:'Registrar', clima:'Clima', frio:'Frío/GD', produccion:'Producción', poda:'Poda', labores:'Labores', riego:'Riego', costos:'Costos', fenologia:'Fenología', ajustes:'Ajustes' };
+const NAV_CORTO = { inicio:'Inicio', registrar:'Registrar', tareas:'Tareas', clima:'Clima', frio:'Frío/GD', produccion:'Producción', poda:'Poda', labores:'Labores', riego:'Riego', costos:'Costos', fenologia:'Fenología', ajustes:'Ajustes' };
 function renderNav() {
   const nav = ROL_INFO[miRol()].nav;
-  el('nav').innerHTML = `<div class="nav-section">${nav.map(p=>`<div class="nav-item ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')"><span class="ni">${NAV_DEF[p][0]}</span>${NAV_DEF[p][1]}</div>`).join('')}</div>
+  el('nav').innerHTML = `<div class="nav-section">${nav.map(p=>`<div class="nav-item ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')"><span class="ni">${NAV_DEF[p][0]}</span>${NAV_DEF[p][1]}${p==='tareas'?badgeTareasHTML():''}</div>`).join('')}</div>
     <div class="nav-section"><div class="nav-label">${ROL_INFO[miRol()].icono} ${miRol()}</div>
     ${rolReal()==='Administrador'?`<div style="padding:4px 12px 10px;"><label style="font-size:11px;">👁️ Ver la app como</label><select class="sel" style="width:100%;" onchange="verComo(this.value)">${ROLES.map(r=>`<option ${r===miRol()?'selected':''}>${r}</option>`).join('')}</select></div>`:''}</div>`;
   let vb = el('vercomo-bar'); if (!vb) { el('content').insertAdjacentHTML('beforebegin', '<div id="vercomo-bar"></div>'); vb = el('vercomo-bar'); }
   vb.innerHTML = VER_COMO ? `<div style="background:#fff4d6;border-bottom:1px solid #eda100;padding:8px 16px;font-size:13.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo la app como <b>${esc(VER_COMO)}</b> · lo que registres queda a tu nombre <button class="tbtn tbtn-sm" onclick="verComo('Administrador')">Volver a Administrador</button></div>` : '';
   const bn = nav.slice(0, nav.length>5 ? 4 : 5);
-  el('bottomnav').innerHTML = bn.map(p=>`<div class="bn ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')"><span>${NAV_DEF[p][0]}</span>${NAV_CORTO[p]}</div>`).join('')
+  el('bottomnav').innerHTML = bn.map(p=>`<div class="bn ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')" style="position:relative;"><span>${NAV_DEF[p][0]}</span>${NAV_CORTO[p]}${p==='tareas'?badgeTareasHTML(true):''}</div>`).join('')
     + (nav.length>5 ? `<div class="bn" onclick="toggleSidebar(true)"><span>☰</span>Más</div>` : '');
   el('urole').textContent = miRol();
+  notificarTareas();
 }
-Object.assign(PAGE_TITLES, { registrar: 'Registrar trabajo', riego: 'Riego y fertilización', labores: 'Labores y carta Gantt', poda: 'Poda', costos: 'Costos' });
+Object.assign(PAGE_TITLES, { tareas: 'Tareas del campo', registrar: 'Registrar trabajo', riego: 'Riego y fertilización', labores: 'Labores y carta Gantt', poda: 'Poda', costos: 'Costos' });
 PAGES_CON_TEMPORADA.add('riego'); PAGES_CON_TEMPORADA.add('costos'); PAGES_CON_TEMPORADA.add('poda'); PAGES_CON_TEMPORADA.add('labores');
 function irA(page) {
   const permitidas = ROL_INFO[miRol()].nav;
@@ -2534,7 +2535,7 @@ function renderPage() {
   el('ptitle').textContent = PAGE_TITLES[PAGE] || PAGE;
   el('season-sel').style.display = PAGES_CON_TEMPORADA.has(PAGE) ? '' : 'none';
   el('topbar-extra').innerHTML = ['inicio','clima','frio'].includes(PAGE) ? selectorEstacionHTML('renderPage()') : '';
-  const pages = {inicio, registrar, clima, frio, produccion, poda, labores, riego, costos, fenologia, ajustes};
+  const pages = {inicio, registrar, tareas, clima, frio, produccion, poda, labores, riego, costos, fenologia, ajustes};
   (pages[PAGE] || inicio)();
 }
 // Temporada agrícola: 1 jul → 30 jun (la del selector de arriba)
@@ -2609,7 +2610,7 @@ function tiposLabor() {
 function tipoInfo(nombre) { return tiposLabor().find(t=>t.nombre===nombre) || { nombre, categoria: 'general', icono: '📌' }; }
 function tiposParaRol() {
   const r = miRol(); const t = tiposLabor();
-  if (r==='Encargado de Riego') return t.filter(x=>['riego','fertilizacion'].includes(x.categoria) || /riego|reparaci/i.test(x.nombre));
+  if (r==='Encargado de Riego') return t.filter(x=>['riego','fertilizacion'].includes(x.categoria));
   if (r==='Jefe de Campo') return t.filter(x=>!['riego','fertilizacion'].includes(x.categoria));
   return t;
 }
@@ -2625,7 +2626,7 @@ function regNuevo(tipo) {
     personal: 'campo', n_personas: 1, nombres: '', contratista: '', costo: '',
     productos: [{producto:'', dosis:''}], mojamiento: '', maquinadas: 1, has_aplicadas: '',
     trato_unidad: 'jornada', trato_valor: '', nutrientes: [{nutriente:'N', kg:''}], kgModo: 'sector',
-    horas: 6, fecha: ymd(hoyLocal()), fecha_fin: null, kgCosecha: {}, terminada: true, notas: '', editId: null, editTabla: null, srIds: [] };
+    horas: 6, fecha: ymd(hoyLocal()), fecha_fin: null, kgCosecha: {}, litros_maq: ti?.nombre==='Bomba espalda' ? 20 : ti?.nombre==='Barra herbicida' ? 400 : 2000, terminada: true, notas: '', editId: null, editTabla: null, srIds: [] };
 }
 function registrar() {
   if (!REG) regNuevo(null);
@@ -2641,7 +2642,7 @@ function registrar() {
 }
 function regTipo(nombre) {
   const keep = REG && REG.editId ? REG : null;
-  if (!keep) { const prev = REG; regNuevo(nombre); if (prev?.campo_id) REG.campo_id = prev.campo_id; }
+  if (!keep) { const prev = REG; regNuevo(nombre); if (prev?.campo_id) REG.campo_id = prev.campo_id; if (prev?.modoTarea) { REG.modoTarea = true; REG.terminada = prev.terminada; } }
   else { const ti = tipoInfo(nombre); REG.tipo = ti.nombre; REG.categoria = ti.categoria; }
   registrar();
   setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth', block:'start'}), 50);
@@ -2678,11 +2679,15 @@ function pintarFormRegistro() {
     ${esApl?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Qué se aplicó?</div>
       <div id="rg-prods">${REG.productos.map((p,i)=>`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;">
         <input class="big-input" style="flex:2;" list="dl-productos" placeholder="Producto" value="${esc(p.producto)}" oninput="REG.productos[${i}].producto=this.value">
-        <input class="big-input" style="flex:1;" type="text" inputmode="decimal" placeholder="Dosis /100 L" value="${p.dosis}" oninput="REG.productos[${i}].dosis=this.value">
+        <input class="big-input" style="flex:1;" type="text" inputmode="decimal" placeholder="Dosis /100 L" value="${p.dosis}" oninput="REG.productos[${i}].dosis=this.value" onchange="pintarFormRegistro()">
         ${REG.productos.length>1?`<button class="tbtn" onclick="REG.productos.splice(${i},1);pintarFormRegistro()">✕</button>`:''}</div>`).join('')}</div>
       <datalist id="dl-productos">${[...new Set(LABORES_DATA.flatMap(l=>productosDeLabor(l).map(p=>p.producto)).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
       <button class="tbtn" style="height:44px;font-size:15px;margin-bottom:14px;" onclick="REG.productos.push({producto:'',dosis:''});pintarFormRegistro()">➕ Otro producto</button>
       <div class="small muted" style="margin:-6px 0 12px;">Dosis en cc o g por cada 100 litros de agua</div>
+      <label>Litros por máquina</label>
+      <div class="chips" style="margin-bottom:8px;">${[[20,'🎒 Bomba espalda 20 L'],[400,'🚿 Barra 400 L'],[1600,'🚜 Turbo 1.600 L'],[2000,'🚜 Turbo 2.000 L']].map(([v,l])=>`<div class="chip ${+REG.litros_maq===v?'on':''}" onclick="REG.litros_maq=${v};pintarFormRegistro()">${l}</div>`).join('')}
+        <input class="big-input" style="width:120px;height:40px;" type="text" inputmode="decimal" placeholder="Otro (L)" value="${[20,400,1600,2000].includes(+REG.litros_maq)?'':REG.litros_maq}" onchange="REG.litros_maq=parseFloat(this.value)||REG.litros_maq;pintarFormRegistro()"></div>
+      ${REG.productos.some(p=>p.producto&&parseFloat(p.dosis))?`<div class="small" style="margin-bottom:12px;background:var(--card2);padding:8px 10px;border-radius:8px;">Por máquina de ${nf(REG.litros_maq)} L: ${REG.productos.filter(p=>p.producto&&parseFloat(p.dosis)).map(p=>`<b>${esc(p.producto)}</b> ${nf(parseFloat(p.dosis)*REG.litros_maq/100, 1)}`).join(' · ')} <span class="muted">(misma unidad que la dosis)</span></div>`:''}
       <div class="g2">
         <div><label>Mojamiento (litros por hectárea)</label><input class="big-input" type="text" inputmode="decimal" value="${REG.mojamiento}" oninput="REG.mojamiento=this.value" placeholder="Ej: 1500"></div>
         ${REG.tipo==='Bomba espalda'
@@ -2721,7 +2726,7 @@ function pintarFormRegistro() {
         <div class="bigbtn ${REG.fecha!==hoy&&REG.fecha!==ayer?'on':''}" style="padding:6px;"><input type="date" value="${REG.fecha}" onchange="REG.fecha=this.value;pintarFormRegistro()" style="border:none;background:transparent;font-size:15px;font-weight:700;text-align:center;color:inherit;"></div></div>`}
       ${(esApl||esGen)?`<div style="margin-top:12px;"><label>¿Se terminó?</label><div class="bigbtns">
         <div class="bigbtn ${REG.terminada?'on':''}" onclick="REG.terminada=true;pintarFormRegistro()">✅ Sí, terminada</div>
-        <div class="bigbtn ${!REG.terminada?'on':''}" onclick="REG.terminada=false;pintarFormRegistro()">⏳ Sigue mañana</div></div></div>`:''}
+        <div class="bigbtn ${!REG.terminada?'on':''}" onclick="REG.terminada=false;pintarFormRegistro()">${esAdmin()?'📌 No: queda como tarea para el Jefe de Campo':'⏳ No, queda pendiente'}</div></div></div>`:''}
       <div style="margin-top:12px;"><label>Comentario (opcional)</label><input class="big-input" value="${esc(REG.notas)}" oninput="REG.notas=this.value"></div>
     </div>
     <div class="save-bar"><button class="btn-save" id="rg-save" onclick="guardarRegistro()">💾 ${REG.editId?'Guardar cambios':'Guardar'}</button>
@@ -2789,7 +2794,9 @@ async function guardarRegistro() {
         has_aplicadas: R.tipo==='Bomba espalda' ? (parseFloat(R.has_aplicadas)||null) : null,
         trato_unidad: R.categoria==='general' ? R.trato_unidad : null, trato_valor: R.categoria==='general' ? (parseFloat(R.trato_valor)||null) : null,
         costo_total: costo, fecha_inicio: R.fecha, fecha_fin: R.fecha_fin ? R.fecha_fin : (R.terminada ? R.fecha : null), terminada: !!R.terminada, notas: R.notas||null, usuario_id: uid };
-      if (R.tipo==='Cosecha') { const kg = {}; R.sectores.forEach(id=>{ const v = parseFloat(R.kgCosecha[id]); if (v>0) kg[id] = v; }); fila.detalle = { kg_cosecha: kg }; }
+      const origD = R.editId ? (LABORES_DATA.find(l=>l.id===R.editId)?.detalle || {}) : {};
+      if (R.tipo==='Cosecha') { const kg = {}; R.sectores.forEach(id=>{ const v = parseFloat(R.kgCosecha[id]); if (v>0) kg[id] = v; }); fila.detalle = { ...origD, kg_cosecha: kg }; }
+      else if (R.categoria==='aplicacion') fila.detalle = { ...origD, litros_maquina: parseFloat(R.litros_maq)||null };
       if (R.editId) { const orig = LABORES_DATA.find(l=>l.id===R.editId); if (!R.fecha_fin && orig?.fecha_inicio && orig.fecha_inicio < R.fecha) { fila.fecha_inicio = orig.fecha_inicio; if (R.categoria==='general' && R.trato_unidad==='jornada') fila.costo_total = costoTrato('jornada', R.trato_valor, R.sectores, R.n_personas, diffDays(R.fecha, orig.fecha_inicio)+1); } delete fila.usuario_id; await sb('PATCH', `labores?id=eq.${R.editId}`, fila); }
       else await sb('POST', 'labores', fila);
     }
@@ -2830,7 +2837,7 @@ function cargarEnREG(x) {
     Object.assign(REG, { campo_id: r.campo_id, sectores: idsDeLabor(r), personal: r.personal_tipo || (r.mano_obra==='contratista'?'contratista':'campo'), n_personas: r.n_personas||1,
       nombres: r.nombres_personas||'', contratista: r.contratista||'', costo: r.costo_total||'', productos: prods.length?prods.map(p=>({producto:p.producto, dosis:p.dosis??''})):[{producto:'',dosis:''}],
       mojamiento: r.mojamiento_lha||'', maquinadas: r.maquinadas??1, has_aplicadas: r.has_aplicadas||'', trato_unidad: r.trato_unidad||'jornada', trato_valor: r.trato_valor||'', terminada: r.terminada!==false, notas: r.notas||'',
-      kgCosecha: { ...(r.detalle?.kg_cosecha||{}) }, fecha_fin: (r.fecha_fin && r.fecha_inicio && r.fecha_fin!==r.fecha_inicio) ? r.fecha_fin : null });
+      kgCosecha: { ...(r.detalle?.kg_cosecha||{}) }, litros_maq: r.detalle?.litros_maquina || REG.litros_maq, fecha_fin: (r.fecha_fin && r.fecha_inicio && r.fecha_fin!==r.fecha_inicio) ? r.fecha_fin : null });
   }
 }
 function repetirRegistro(i) { const x = misRegistros()[i]; cargarEnREG(x); REG.fecha = ymd(hoyLocal()); REG.fecha_fin = null; REG.kgCosecha = {}; registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50); }
@@ -2861,12 +2868,12 @@ function nuevaLaborTipo(t) {
 // ================================================================
 // LABORES — Gantt con avance, lista y edición
 // ================================================================
-let LAB_FILTRO = { campo: 'todos', tipo: 'todos' };
+let LAB_FILTRO = { campo: 'todos', tipos: [], abierto: false };
 function laboresTemporada() {
   const t = tempAgricola();
   return LABORES_DATA.filter(l=>l.fecha_inicio && l.fecha_inicio>=t.inicio && l.fecha_inicio<=t.fin)
     .filter(l=>LAB_FILTRO.campo==='todos'||String(l.campo_id)===String(LAB_FILTRO.campo))
-    .filter(l=>LAB_FILTRO.tipo==='todos'||l.nombre===LAB_FILTRO.tipo);
+    .filter(l=>!LAB_FILTRO.tipos.length||LAB_FILTRO.tipos.includes(l.nombre));
 }
 function avanceLabor(l) { if (l.terminada) return 100; if (!l.fecha_fin) return null; const hoy = ymd(hoyLocal()); const tot = diffDays(l.fecha_fin, l.fecha_inicio)+1; return Math.max(0, Math.min(99, Math.round(100*(diffDays(hoy, l.fecha_inicio)+1)/tot))); }
 function labores() {
@@ -2877,7 +2884,11 @@ function labores() {
   el('content').innerHTML = `
     <div class="row" style="margin-bottom:14px;">
       <select class="sel" onchange="LAB_FILTRO.campo=this.value;labores()"><option value="todos">Todos los campos</option>${CAMPOS.map(c=>`<option value="${c.id}" ${String(LAB_FILTRO.campo)===String(c.id)?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select>
-      <select class="sel" onchange="LAB_FILTRO.tipo=this.value;labores()"><option value="todos">Todas las labores</option>${tipos.map(x=>`<option ${LAB_FILTRO.tipo===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
+      <details class="multisel" ${LAB_FILTRO.abierto?'open':''} ontoggle="LAB_FILTRO.abierto=this.open" style="position:relative;">
+        <summary class="sel" style="cursor:pointer;list-style:none;">📋 ${LAB_FILTRO.tipos.length?LAB_FILTRO.tipos.length===1?esc(LAB_FILTRO.tipos[0]):LAB_FILTRO.tipos.length+' labores elegidas':'Todas las labores'} ▾</summary>
+        <div style="position:absolute;z-index:30;top:42px;left:0;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;min-width:240px;max-height:340px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.12);">
+          <div class="row" style="margin-bottom:6px;"><button class="tbtn tbtn-sm" onclick="LAB_FILTRO.tipos=[];labores()">Todas</button><button class="tbtn tbtn-sm" onclick="LAB_FILTRO.abierto=false;labores()">Listo</button></div>
+          ${tipos.map(x=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 2px;font-weight:500;cursor:pointer;"><input type="checkbox" ${LAB_FILTRO.tipos.includes(x)?'checked':''} onchange="labTipoToggle('${esc(x).replace(/'/g,"\\'")}')"> ${tipoInfo(x).icono} ${esc(x)}</label>`).join('')}</div></details>
       <span class="spacer"></span>
       ${puedeVerTodo()?`<button class="tbtn" onclick="exportarExcel(['Labores','Gantt'])">⬇️ Excel</button>`:''}
       ${esAdmin()?`<button class="tbtn" onclick="formFenologia()">🌸 Estado fenológico</button>`:''}
@@ -2902,6 +2913,7 @@ function labores() {
         <td style="white-space:nowrap;">${puedeEditarRegistro(l)?`${!l.terminada?`<button class="tbtn tbtn-sm" title="Terminar hoy" onclick="terminarLabor(${l.id})">✅</button>`:''}<button class="tbtn tbtn-sm" onclick="editarRegistroDe('labores',${l.id})">✏️</button>`:''}${esAdmin()?`<button class="tbtn tbtn-sm" onclick="eliminarLabor(${l.id})">🗑️</button>`:''}</td></tr>`; }).join('')}
       </tbody></table></div>`:'<div class="empty">Sin labores en esta temporada</div>'}</div>`;
 }
+function labTipoToggle(x) { const i = LAB_FILTRO.tipos.indexOf(x); if (i>=0) LAB_FILTRO.tipos.splice(i,1); else LAB_FILTRO.tipos.push(x); LAB_FILTRO.abierto = true; labores(); }
 async function terminarLabor(id) { const l = LABORES_DATA.find(x=>x.id===id); await sb('PATCH',`labores?id=eq.${id}`,{terminada:true, fecha_fin: l?.fecha_fin || ymd(hoyLocal())}); await loadAll(); }
 async function eliminarLabor(id) { if (!confirm('¿Eliminar esta labor? No se puede deshacer.')) return; await sb('DELETE',`labores?id=eq.${id}`); await loadAll(); }
 function ganttHTML(ls, fen=[]) {
@@ -3489,15 +3501,9 @@ function riego() {
             <td style="font-weight:800;cursor:default;">${tot?(modo==='sector'?nf(tot,1):nf(tot)):''}</td></tr>`; }).join('')}</tbody></table></div>
     </div>
     <div class="src-note" style="margin:-6px 0 14px;">🧂 = día con fertilización (pasa el dedo o el mouse sobre la celda para ver los kilos).</div>
-    ${modo==='sector' ? tablaSectoresRiegoHTML(srs) : tablaCuartelesRiegoHTML(qs, nutrientes)}`;
+    ${comparativoRiegoHTML(modo)}`;
   const cw = el('cal-wrap'); if (cw && RIEGO_VISTA.mes===hoy.slice(0,7)) cw.scrollLeft = cw.scrollWidth;
-  if (modo==='cuartel' && qs.length && el('chRiego')) {
-    const acc = qs.map(q=>({ q, a: acumuladoSector(q), ref: kgRefSector(q, RIEGO_VISTA.comparar) }));
-    CHARTS.riego = new Chart(el('chRiego'), { type: 'bar', data: { labels: acc.map(x=>x.q.nombre.slice(0,30)), datasets: [{ label: 'm³/ha acumulados', data: acc.map(x=>x.a.m3ha!=null?Math.round(x.a.m3ha):null), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 22 }] },
-      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, title: { display: true, text: 'm³/ha acumulados en la temporada', align: 'start', color: TXT2 },
-        tooltip: { callbacks: { afterLabel: c=>{ const r = acc[c.dataIndex].ref; return r ? `Kg/ha ref.: ${nf(r.kgha)} · ${nf(c.parsed.x/(r.kgha/1000),1)} m³/t` : ''; } } } },
-        scales: { x: { beginAtZero: true, grid: { color: GRID } }, y: { grid: { display: false } } } } });
-  }
+  dibujarComparativoRiego();
 }
 function tablaSectoresRiegoHTML(srs) {
   const t = tempAgricola(); const rs = RIEGOS.filter(r=>r.fecha>=t.inicio && r.fecha<=t.fin);
@@ -3575,6 +3581,77 @@ function editarSectorRiego(id, campoId) {
   });
 }
 
+// ---------- Comparativo de riego y fertilización: esta temporada vs la anterior (a la misma fecha) ----------
+let RIEGO_CMP = { medida: 'm3ha', agrupar: null };
+function periodosRiego() {
+  const y = yr(); const t = tempAgricola(y), tp = tempAgricola(y-1); const hoy = ymd(hoyLocal());
+  const corte = hoy < t.fin ? hoy : t.fin; const corteAnt = `${parseInt(corte.slice(0,4))-1}${corte.slice(4)}`;
+  return { act: [t.inicio, corte], ant: [tp.inicio, corteAnt < tp.fin ? corteAnt : tp.fin], lAct: t.label, lAnt: tp.label, corte };
+}
+function acumCuartel(q, [ini, fin]) {
+  let horasHa = 0, m3 = 0; const nut = {};
+  RIEGOS.forEach(r=>{ if (r.fecha<ini || r.fecha>fin) return; const sh = shareCuartel(r, q); if (!sh) return; m3 += m3Registro(r)*sh.frac; horasHa += (+r.horas||0)*sh.has; });
+  FERTS.forEach(f=>{ if (f.fecha<ini || f.fecha>fin) return; const sh = shareCuartel(f, q); if (sh) nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0)*sh.frac; });
+  return { has: +q.has||0, horasHa, m3, nut };
+}
+function acumSectorRiego(s, [ini, fin]) {
+  let h = 0, m3 = 0; const nut = {};
+  RIEGOS.forEach(r=>{ if (r.sector_id!==s.id || r.fecha<ini || r.fecha>fin) return; h += +r.horas||0; m3 += m3Registro(r); });
+  FERTS.forEach(f=>{ if (f.sector_id!==s.id || f.fecha<ini || f.fecha>fin) return; nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0); });
+  return { has: +s.has||0, horasHa: h*(+s.has||0), m3, nut };
+}
+function sumarAcum(lista) { const o = { has: 0, horasHa: 0, m3: 0, nut: {} }; lista.forEach(a=>{ o.has += a.has; o.horasHa += a.horasHa; o.m3 += a.m3; Object.entries(a.nut).forEach(([k,v])=>o.nut[k]=(o.nut[k]||0)+v); }); return o; }
+const metricaAcum = (a, m) => !a || !a.has ? null : m==='horas' ? a.horasHa/a.has : m==='m3ha' ? a.m3/a.has : m==='m3' ? a.m3 : (a.nut[m]||0)/a.has;
+function filasComparativoRiego(agr) {
+  const P = periodosRiego(); const cid = RIEGO_VISTA.campo;
+  const regados = CUARTELES.filter(q=>SECTORES_RIEGO.some(s=>repartoDe(s).some(p=>p.cuartel_id===q.id)) || RIEGOS.some(r=>!r.sector_id && r.cuartel_id===q.id));
+  const campoN = id => CAMPOS.find(c=>c.id===id)?.nombre||'';
+  let grupos = [];
+  if (agr==='sector') grupos = sectoresRiegoDe(cid).map(s=>({ g: `${s.numero?s.numero+' · ':''}${s.nombre}`, sub: s.equipo||'', act: acumSectorRiego(s, P.act), ant: acumSectorRiego(s, P.ant) }));
+  else if (agr==='cuartel') grupos = regados.filter(q=>q.campo_id===cid).map(q=>({ g: q.nombre, sub: '', act: acumCuartel(q, P.act), ant: acumCuartel(q, P.ant) }));
+  else {
+    const key = q => agr==='campo' ? campoN(q.campo_id) : especieDe(q);
+    grupos = [...new Set(regados.map(key))].map(g=>{ const qs = regados.filter(q=>key(q)===g);
+      return { g, sub: agr==='frutal' ? [...new Set(qs.map(q=>campoN(q.campo_id)))].join(', ') : `${qs.length} cuarteles`, act: sumarAcum(qs.map(q=>acumCuartel(q, P.act))), ant: sumarAcum(qs.map(q=>acumCuartel(q, P.ant))) }; });
+  }
+  return { P, grupos };
+}
+function comparativoRiegoHTML(modo) {
+  if (!RIEGO_CMP.agrupar) RIEGO_CMP.agrupar = modo==='sector' ? 'sector' : 'cuartel';
+  const { P, grupos } = filasComparativoRiego(RIEGO_CMP.agrupar);
+  const nuts = [...new Set(FERTS.map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  const medidas = [['horas','Horas de riego'],['m3ha','m³/ha'],['m3','m³ totales'], ...nuts.map(n=>[n, `${n} kg/ha`])];
+  if (!medidas.some(([k])=>k===RIEGO_CMP.medida)) RIEGO_CMP.medida = 'm3ha';
+  const seg = (key, opts) => `<div class="seg">${opts.map(([k,l])=>`<button class="${RIEGO_CMP[key]===k?'on':''}" onclick="RIEGO_CMP.${key}='${k}';destroyCharts();riego()">${l}</button>`).join('')}</div>`;
+  const celda = (a, b, m, d=0) => { const va = metricaAcum(a, m), vb = metricaAcum(b, m);
+    return `<td class="num"><b>${va?nf(va,d):'—'}</b><div class="small muted">${vb?nf(vb,d):'—'}</div></td>`; };
+  const campoNom = CAMPOS.find(c=>c.id===RIEGO_VISTA.campo)?.nombre||'';
+  return `<div class="card">
+    <div class="card-header"><div><div class="card-title">📈 Riego y fertilización acumulados · ${P.lAct} vs ${P.lAnt}</div>
+      <div class="card-sub">Del inicio de cada temporada hasta el ${fechaCorta(P.corte)} (la anterior, a la misma fecha). ${['sector','cuartel'].includes(RIEGO_CMP.agrupar)?'Campo: '+esc(campoNom)+'.':'Todos los campos.'} Horas por cuartel = promedio ponderado por la superficie de sus sectores.</div></div></div>
+    <div class="row" style="gap:14px;margin-bottom:10px;">
+      <div><label>Ver por</label>${seg('agrupar',[['sector','Sector de riego'],['cuartel','Cuartel'],['frutal','Frutal'],['campo','Campo']])}</div>
+      <div><label>Gráfico</label>${seg('medida', medidas)}</div></div>
+    ${grupos.length?`<div style="height:${Math.max(220, grupos.length*40+70)}px;"><canvas id="chCmpRiego"></canvas></div>
+    <div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>${({sector:'Sector de riego',cuartel:'Cuartel',frutal:'Frutal',campo:'Campo'})[RIEGO_CMP.agrupar]}</th><th class="num">Ha</th><th class="num">Horas</th><th class="num">m³</th><th class="num">m³/ha</th>${nuts.map(n=>`<th class="num">${n} kg/ha</th>`).join('')}</tr></thead>
+      <tbody>${grupos.map(x=>`<tr><td style="font-weight:700;">${esc(x.g)}${x.sub?`<div class="small muted">${esc(x.sub)}</div>`:''}</td><td class="num">${nf(x.act.has,2)}</td>
+        ${celda(x.act,x.ant,'horas',1)}${celda(x.act,x.ant,'m3')}${celda(x.act,x.ant,'m3ha')}${nuts.map(n=>celda(x.act,x.ant,n,1)).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="src-note">En negrita: temporada ${P.lAct}. Debajo, en gris: temporada ${P.lAnt} a la misma fecha.</div>`
+    : '<div class="empty">Sin sectores de riego para este campo</div>'}</div>`;
+}
+function dibujarComparativoRiego() {
+  if (!el('chCmpRiego')) return;
+  const { P, grupos } = filasComparativoRiego(RIEGO_CMP.agrupar); const m = RIEGO_CMP.medida;
+  const unidad = m==='horas' ? 'h' : m==='m3ha' ? 'm³/ha' : m==='m3' ? 'm³' : `kg ${m}/ha`; const d = m==='horas' || !['m3','m3ha'].includes(m) ? 1 : 0;
+  CHARTS.cmpRiego = new Chart(el('chCmpRiego'), { type: 'bar', data: { labels: grupos.map(x=>x.g.length>30?x.g.slice(0,29)+'…':x.g),
+    datasets: [{ label: `Temporada ${P.lAct}`, data: grupos.map(x=>metricaAcum(x.act, m)), backgroundColor: '#2a78d6', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 },
+               { label: `Temporada ${P.lAnt} (misma fecha)`, data: grupos.map(x=>metricaAcum(x.ant, m)), backgroundColor: '#b9c4d0', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: true, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } }, title: { display: true, text: unidad, align: 'end', color: TXT2 },
+        tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${c.parsed.x!=null?nf(c.parsed.x,d):'—'} ${unidad}` } } },
+      scales: { x: { beginAtZero: true, grid: { color: GRID }, ticks: { callback: v=>nf(v) } }, y: { grid: { display: false } } } } });
+}
+
 // ================================================================
 // PRODUCCIÓN: estimado (poda) vs real (cosecha registrada en labores)
 // ================================================================
@@ -3606,40 +3683,139 @@ let PROD_EST_Y = null;
 function produccion() {
   produccionBase();
   const y = PROD_EST_Y ?? anioActualTemporada(); const lbl = y => `${y}-${String(y+1).slice(-2)}`;
-  const v = PROD_VISTA;
+  const v = PROD_VISTA; const enKg = v.metrica==='kg'; const u = enKg ? 'kg' : 'kg/ha';
+  const campoN = id => CAMPOS.find(c=>c.id===id)?.nombre||'?';
+  const grupoDe = q => v.grupo==='campo' ? campoN(q.campo_id) : v.grupo==='especie' ? especieDe(q) : v.grupo==='variedad' ? (q.variedad||q.nombre) : `${q.nombre} · ${campoN(q.campo_id)}`;
+  const nomGrupo = ({campo:'campo',cuartel:'cuartel',especie:'frutal',variedad:'variedad'})[v.grupo];
   const qs = CUARTELES.filter(q=>(v.campo==='todos' || String(q.campo_id)===String(v.campo)) && (v.especie==='todas' || especieDe(q)===v.especie));
-  const filas = qs.map(q=>({ q, est: estimadoKgHa(q, y), real: realTemporada(q, y) })).filter(x=>x.est || x.real);
-  const tot = filas.reduce((a,x)=>{ if (x.est) { a.ekg += x.est.kgha*(x.q.has||0); a.eha += x.q.has||0; } if (x.real) { a.rkg += x.real.kg; } if (x.est && x.real) { a.cE += x.est.kgha*(x.q.has||0); a.cR += x.real.kg; } return a; }, { ekg:0, eha:0, rkg:0, cE:0, cR:0 });
+  const base = qs.map(q=>({ q, est: estimadoKgHa(q, y), real: realTemporada(q, y) })).filter(x=>x.est || x.real);
+  const grupos = [...new Set(base.map(x=>grupoDe(x.q)))].map(g=>{
+    const xs = base.filter(x=>grupoDe(x.q)===g); const o = { g, ekg: 0, eha: 0, rkg: 0, rha: 0, cE: 0, cR: 0, n: xs.length, nR: 0, biblio: false };
+    xs.forEach(({q,est,real})=>{ const ha = +q.has||0;
+      if (est) { o.ekg += est.kgha*ha; o.eha += ha; if (est.fuente==='biblio') o.biblio = true; }
+      if (real) { o.rkg += real.kg; o.rha += real.kgha ? real.kg/real.kgha : ha; o.nR++; }
+      if (est && real) { o.cE += est.kgha*ha; o.cR += real.kg; } });
+    return o; }).sort((a,b)=>(b.ekg||b.rkg)-(a.ekg||a.rkg));
+  const val = (o, cual) => cual==='e' ? (o.eha ? (enKg ? o.ekg : o.ekg/o.eha) : null) : (o.nR ? (enKg ? o.rkg : (o.rha ? o.rkg/o.rha : null)) : null);
+  const tot = grupos.reduce((a,o)=>({ ekg: a.ekg+o.ekg, eha: a.eha+o.eha, rkg: a.rkg+o.rkg, cE: a.cE+o.cE, cR: a.cR+o.cR, nR: a.nR+o.nR }), { ekg:0, eha:0, rkg:0, cE:0, cR:0, nR:0 });
   const pct = (r, e) => e ? Math.round(100*r/e) : null;
   const badge = p => p==null ? '—' : `<span class="tbadge ${p>=95?'tb-green':p>=75?'tb-amber':'tb-red'}">${p}%</span>`;
   const anios = [anioActualTemporada(), anioActualTemporada()-1, anioActualTemporada()-2];
-  const fuenteEst = e => e.fuente==='anterior' ? ' title="Sin datos de poda: se usa la cosecha de la temporada anterior"' : e.fuente==='biblio' ? ' class="val-biblio" title="Incluye valores de bibliografía"' : '';
   const html = `<div class="card">
-    <div class="card-header"><div><div class="card-title">🎯 Estimado vs real · temporada ${lbl(y)}</div>
-      <div class="card-sub">Estimado = conteos de poda (dardos, cargadores o frutos). Real = kilos anotados en las labores de <b>Cosecha</b> (o la cosecha ingresada a mano).</div></div>
+    <div class="card-header"><div><div class="card-title">🎯 Estimado vs real por ${nomGrupo} · temporada ${lbl(y)}</div>
+      <div class="card-sub">Sigue los filtros de más abajo (Agrupar por, Medida, Campo y Frutal). Estimado = conteos de poda. Real = kilos de las labores de Cosecha o la cosecha ingresada.</div></div>
       <div class="seg">${anios.map(a=>`<button class="${a===y?'on':''}" onclick="PROD_EST_Y=${a};destroyCharts();produccion()">${lbl(a)}</button>`).join('')}</div></div>
-    ${filas.length?`<div class="kpi-grid" style="margin-bottom:12px;">
+    ${grupos.length?`<div class="kpi-grid" style="margin-bottom:12px;">
       <div class="metric"><div class="metric-label">Estimado</div><div class="metric-val">${nf(tot.ekg)}<small>kg</small></div><div class="metric-sub">${tot.eha?nf(tot.ekg/tot.eha):'—'} kg/ha</div></div>
-      <div class="metric"><div class="metric-label">Cosechado</div><div class="metric-val">${nf(tot.rkg)}<small>kg</small></div><div class="metric-sub">${filas.filter(x=>x.real).length} cuartel(es) con cosecha</div></div>
+      <div class="metric"><div class="metric-label">Cosechado</div><div class="metric-val">${nf(tot.rkg)}<small>kg</small></div><div class="metric-sub">${tot.nR} cuartel(es) con cosecha</div></div>
       <div class="metric"><div class="metric-label">Real / estimado</div><div class="metric-val">${pct(tot.cR, tot.cE)??'—'}<small>${tot.cE?'%':''}</small></div><div class="metric-sub">solo cuarteles con ambos datos</div></div></div>
-    <div style="height:${Math.max(220, filas.length*38+60)}px;"><canvas id="chEstReal"></canvas></div>
-    <details style="margin-top:12px;"><summary style="cursor:pointer;font-weight:700;">Ver detalle por cuartel</summary>
-    <div class="table-wrap" style="margin-top:8px;"><table><thead><tr><th>Cuartel</th><th class="num">Ha</th><th class="num">Estimado kg/ha</th><th class="num">Estimado kg</th><th class="num">Real kg</th><th class="num">Real kg/ha</th><th class="num">Real / estimado</th></tr></thead>
-      <tbody>${filas.map(({q,est,real})=>`<tr><td style="font-weight:700;">${esc(q.nombre)}<div class="small muted">${esc(CAMPOS.find(c=>c.id===q.campo_id)?.nombre||'')}</div></td><td class="num">${nf(q.has,2)}</td>
-        <td class="num"><span${est?fuenteEst(est):''}>${est?nf(est.kgha):'—'}</span></td><td class="num">${est?nf(est.kgha*(q.has||0)):'—'}</td>
-        <td class="num" style="font-weight:800;">${real?nf(real.kg):'—'}</td><td class="num">${real?.kgha?nf(real.kgha):'—'}</td><td class="num">${badge(est&&real?pct(real.kg, est.kgha*(q.has||0)):null)}</td></tr>`).join('')}</tbody></table></div>
-    <div class="src-note">En rojo: estimación con valores de bibliografía. Para anotar la cosecha real: Registrar → Cosecha → kilos por cuartel.</div></details>`
-    : '<div class="empty">Sin estimación ni cosecha para esta temporada. Carga los conteos en Poda o registra una Cosecha.</div>'}</div>`;
+    <div style="height:${Math.max(220, grupos.length*40+70)}px;"><canvas id="chEstReal"></canvas></div>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;font-weight:700;">Ver detalle por ${nomGrupo}</summary>
+    <div class="table-wrap" style="margin-top:8px;"><table><thead><tr><th>${nomGrupo.charAt(0).toUpperCase()+nomGrupo.slice(1)}</th><th class="num">Estimado kg</th><th class="num">Estimado kg/ha</th><th class="num">Real kg</th><th class="num">Real kg/ha</th><th class="num">Real / estimado</th></tr></thead>
+      <tbody>${grupos.map(o=>`<tr><td style="font-weight:700;">${esc(o.g)}</td>
+        <td class="num ${o.biblio?'val-biblio':''}">${o.eha?nf(o.ekg):'—'}</td><td class="num ${o.biblio?'val-biblio':''}">${o.eha?nf(o.ekg/o.eha):'—'}</td>
+        <td class="num" style="font-weight:800;">${o.nR?nf(o.rkg):'—'}</td><td class="num">${o.nR&&o.rha?nf(o.rkg/o.rha):'—'}</td><td class="num">${badge(pct(o.cR, o.cE))}</td></tr>`).join('')}</tbody></table></div>
+    <div class="src-note">En rojo: estimación que usa valores de bibliografía. Real / estimado compara solo cuarteles que tienen ambos datos.</div></details>`
+    : '<div class="empty">Sin estimación ni cosecha para esta temporada y filtro.</div>'}</div>`;
   el('content').insertAdjacentHTML('afterbegin', html);
-  if (filas.length && el('chEstReal')) {
-    CHARTS.estreal = new Chart(el('chEstReal'), { type: 'bar', data: { labels: filas.map(x=>x.q.nombre.length>30?x.q.nombre.slice(0,29)+'…':x.q.nombre),
-      datasets: [{ label: 'Estimado', data: filas.map(x=>x.est?Math.round(x.est.kgha):null), backgroundColor: '#b9c4d0', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 },
-                 { label: 'Real', data: filas.map(x=>x.real?.kgha?Math.round(x.real.kgha):null), backgroundColor: '#1baf7a', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 }] },
+  if (grupos.length && el('chEstReal')) {
+    CHARTS.estreal = new Chart(el('chEstReal'), { type: 'bar', data: { labels: grupos.map(o=>o.g.length>32?o.g.slice(0,31)+'…':o.g),
+      datasets: [{ label: 'Estimado', data: grupos.map(o=>val(o,'e')), backgroundColor: '#b9c4d0', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 },
+                 { label: 'Real', data: grupos.map(o=>val(o,'r')), backgroundColor: '#1baf7a', borderRadius: 4, borderSkipped: false, maxBarThickness: 16 }] },
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } }, title: { display: true, text: 'Kilos por hectárea', align: 'start', color: TXT2 },
-          tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${nf(c.parsed.x)} kg/ha` } } },
+        plugins: { legend: { display: true, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } }, title: { display: true, text: enKg?'Kilos totales':'Kilos por hectárea', align: 'end', color: TXT2 },
+          tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${c.parsed.x!=null?nf(c.parsed.x):'—'} ${u}` } } },
         scales: { x: { beginAtZero: true, grid: { color: GRID }, ticks: { callback: v=>nf(v) } }, y: { grid: { display: false } } } } });
   }
+}
+
+
+// ================================================================
+// TAREAS: el administrador crea labores pendientes (ficha de labor);
+// el Jefe de Campo las recibe, se le avisa de las nuevas y las marca terminadas.
+// ================================================================
+function tareasPendientes() {
+  return LABORES_DATA.filter(l=>!l.terminada && !['riego','fertilizacion'].includes(l.categoria))
+    .sort((a,b)=>(a.fecha_inicio||'').localeCompare(b.fecha_inicio||'') || a.id-b.id);
+}
+const _lsKey = k => `agro_${k}_${myProfile()?.id||0}`;
+function _lsGet(k) { try { return new Set(JSON.parse(localStorage.getItem(_lsKey(k))||'[]')); } catch(e) { return new Set(); } }
+function _lsSet(k, set) { try { localStorage.setItem(_lsKey(k), JSON.stringify([...set].slice(-500))); } catch(e) {} }
+const recibeTareas = () => miRol()==='Jefe de Campo';
+function tareasNuevas() { if (!recibeTareas()) return []; const vistas = _lsGet('tareas_vistas'); const uid = myProfile()?.id; return tareasPendientes().filter(l=>!vistas.has(l.id) && l.usuario_id!==uid); }
+function badgeTareasHTML(chico) {
+  const n = recibeTareas() ? tareasNuevas().length : tareasPendientes().length; if (!n) return '';
+  const color = recibeTareas() ? 'var(--red)' : 'var(--text3)';
+  return chico ? `<span style="position:absolute;top:2px;right:18%;background:${color};color:#fff;border-radius:9px;font-size:10px;font-weight:800;padding:0 5px;line-height:16px;">${n}</span>`
+               : `<span style="margin-left:auto;background:${color};color:#fff;border-radius:9px;font-size:11px;font-weight:800;padding:1px 7px;">${n}</span>`;
+}
+// Aviso (en la app y, si se permitió, del navegador/celular) por cada tarea nueva
+function notificarTareas() {
+  if (!recibeTareas() || !LABORES_DATA) return;
+  const avisadas = _lsGet('tareas_avisadas'); const nuevas = tareasNuevas().filter(l=>!avisadas.has(l.id));
+  if (!nuevas.length) return;
+  nuevas.forEach(l=>avisadas.add(l.id)); _lsSet('tareas_avisadas', avisadas);
+  const txt = nuevas.length===1 ? `Nueva tarea: ${nuevas[0].nombre} · ${CAMPOS.find(c=>c.id===nuevas[0].campo_id)?.nombre||''}` : `Tienes ${nuevas.length} tareas nuevas`;
+  if (typeof toast==='function') toast('📌 '+txt);
+  try { if ('Notification' in window && Notification.permission==='granted') nuevas.slice(0,5).forEach(l=>new Notification('AgroSuite · Nueva tarea', { body: `${l.nombre} — ${CAMPOS.find(c=>c.id===l.campo_id)?.nombre||''} · ${sectoresTexto(l)}`, tag: 'tarea-'+l.id })); } catch(e) {}
+}
+async function activarAvisos() {
+  if (!('Notification' in window)) return alert('Este navegador no permite avisos. Las tareas nuevas se marcan igual con un número rojo en el menú.');
+  const r = await Notification.requestPermission(); toast(r==='granted' ? '🔔 Avisos activados' : 'Avisos no activados'); tareas();
+}
+function fichaLaborHTML(l) {
+  const prods = productosDeLabor(l); const L = l.detalle?.litros_maquina;
+  const filas = [];
+  if (prods.length) filas.push(`<div style="margin:6px 0;"><div class="small muted">Productos (dosis por 100 L${L?` · por máquina de ${nf(L)} L`:''})</div>
+    ${prods.map(p=>`<div class="row" style="flex-wrap:nowrap;gap:8px;padding:3px 0;border-bottom:1px dashed var(--border);"><span style="flex:1;font-weight:700;">${esc(p.producto)}</span><span>${p.dosis!=null?nf(p.dosis,p.dosis%1?2:0)+' '+esc(String(p.unidad_dosis||'').replace('/100 L','')):''}</span>${L&&p.dosis!=null&&!/ppm/.test(p.unidad_dosis||'')?`<span class="tbadge tb-gray">${nf(p.dosis*L/100,1)} / máq.</span>`:''}</div>`).join('')}</div>`);
+  const det = [ l.mojamiento_lha?`💧 Mojamiento ${nf(l.mojamiento_lha)} L/ha`:'', L?`🚜 Máquina ${nf(L)} L`:'', l.maquinadas?`${l.maquinadas} maquinadas`:'', l.has_aplicadas?`${l.has_aplicadas} ha`:'',
+    (l.personal_tipo||l.mano_obra)==='contratista'?`🚐 ${esc(l.contratista||'Contratista')}`:'', l.n_personas?`👷 ${l.n_personas} persona(s)`:'', l.trato_valor?`Trato $${nf(l.trato_valor)} por ${({pl:'planta',ha:'hectárea',jornada:'jornada'})[l.trato_unidad]||l.trato_unidad}`:'' ].filter(Boolean);
+  if (det.length) filas.push(`<div class="small" style="margin-top:4px;">${det.join(' · ')}</div>`);
+  if (l.notas) filas.push(`<div class="small muted" style="margin-top:4px;">📝 ${esc(l.notas)}</div>`);
+  return filas.join('');
+}
+function tareas() {
+  const pend = tareasPendientes(); const hoy = ymd(hoyLocal()); const nuevasIds = new Set(tareasNuevas().map(l=>l.id));
+  const puedeMarcar = esAdmin() || miRol()==='Jefe de Campo';
+  const hechas = LABORES_DATA.filter(l=>l.terminada && !['riego','fertilizacion'].includes(l.categoria) && l.detalle?.completada).sort((a,b)=>(b.detalle.completada.fecha||'').localeCompare(a.detalle.completada.fecha||'')).slice(0,8);
+  const permiso = ('Notification' in window) ? Notification.permission : 'no';
+  el('content').innerHTML = `
+    <div class="row" style="margin-bottom:14px;">
+      <div><div style="font-size:22px;font-weight:800;">${pend.length} tarea${pend.length===1?'':'s'} pendiente${pend.length===1?'':'s'}</div>
+        <div class="small muted">${recibeTareas()?'Toca ✅ cuando termines cada una.':'Labores creadas como pendientes. El Jefe de Campo las ve y las marca terminadas.'}</div></div>
+      <span class="spacer"></span>
+      ${recibeTareas()&&permiso==='default'?`<button class="tbtn" onclick="activarAvisos()">🔔 Activar avisos</button>`:''}
+      ${puedeMarcar?`<button class="tbtn tbtn-primary" style="height:44px;" onclick="REG=null;regNuevo(null);REG.modoTarea=true;REG.terminada=${esAdmin()?'false':'true'};irA('registrar')">${esAdmin()?'📌 Crear tarea':'➕ Hice un trabajo que no estaba en la lista'}</button>`:''}
+    </div>
+    ${pend.length ? pend.map(l=>{ const venc = l.fecha_fin && l.fecha_fin < hoy; const futura = l.fecha_inicio && l.fecha_inicio > hoy;
+      return `<div class="card" style="border-left:5px solid ${CAT_COLOR[l.categoria]||'#888'};${nuevasIds.has(l.id)?'box-shadow:0 0 0 2px var(--red) inset;':''}">
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px;">
+          <div style="font-size:30px;line-height:1;">${tipoInfo(l.nombre).icono}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:17px;font-weight:800;">${esc(l.nombre)} ${nuevasIds.has(l.id)?'<span class="tbadge tb-red">NUEVA</span>':''} ${venc?'<span class="tbadge tb-red">Atrasada</span>':futura?'<span class="tbadge tb-gray">Programada</span>':''}</div>
+            <div style="margin-top:2px;">🗺️ <b>${esc(CAMPOS.find(c=>c.id===l.campo_id)?.nombre||'')}</b> · ${esc(sectoresTexto(l))}</div>
+            <div class="small muted">📅 ${l.fecha_inicio?diaLargo(l.fecha_inicio):''}${l.fecha_fin&&l.fecha_fin!==l.fecha_inicio?' → '+diaLargo(l.fecha_fin):''}</div>
+            ${fichaLaborHTML(l)}
+          </div></div>
+        ${puedeMarcar?`<div class="row" style="margin-top:10px;gap:8px;"><button class="btn-save" style="flex:1;height:48px;" onclick="completarTarea(${l.id})">✅ Terminada</button>
+          ${puedeEditarRegistro(l)||esAdmin()?`<button class="tbtn" style="height:48px;" onclick="editarRegistroDe('labores',${l.id})">✏️</button>`:''}</div>`:''}
+      </div>`; }).join('') : `<div class="card"><div class="empty">🎉 No hay tareas pendientes</div></div>`}
+    ${hechas.length?`<div class="card"><div class="card-title" style="margin-bottom:8px;">✅ Terminadas recientemente</div>
+      ${hechas.map(l=>`<div class="rep"><span class="ri">${tipoInfo(l.nombre).icono}</span><div style="flex:1;min-width:0;"><div style="font-weight:700;">${esc(l.nombre)} · ${esc(CAMPOS.find(c=>c.id===l.campo_id)?.nombre||'')}</div>
+        <div class="small muted">${esc(sectoresTexto(l))} · terminada el ${fechaCorta(l.detalle.completada.fecha)} por ${esc(l.detalle.completada.por||'')}</div></div>
+        ${puedeMarcar?`<button class="tbtn tbtn-sm" title="Volver a pendiente" onclick="reabrirTarea(${l.id})">↩️</button>`:''}</div>`).join('')}</div>`:''}`;
+  if (recibeTareas()) { const vistas = _lsGet('tareas_vistas'); pend.forEach(l=>vistas.add(l.id)); _lsSet('tareas_vistas', vistas); setTimeout(renderNavSoloBadge, 1500); }
+}
+function renderNavSoloBadge() { if (PAGE==='tareas') renderNav(); }
+async function completarTarea(id) {
+  const l = LABORES_DATA.find(x=>x.id===id); if (!l) return; const hoy = ymd(hoyLocal());
+  const body = { terminada: true, fecha_fin: hoy, detalle: { ...(l.detalle||{}), completada: { por: myProfile().nombre || myProfile().email || '', fecha: hoy, fin_planificado: l.fecha_fin||null } } };
+  if (l.fecha_inicio && l.fecha_inicio > hoy) body.fecha_inicio = hoy;
+  await sb('PATCH', `labores?id=eq.${id}`, body); toast('✅ Tarea terminada'); await loadAll();
+}
+async function reabrirTarea(id) {
+  const l = LABORES_DATA.find(x=>x.id===id); if (!l) return; const d = { ...(l.detalle||{}) }; const fin = d.completada?.fin_planificado || null; delete d.completada;
+  await sb('PATCH', `labores?id=eq.${id}`, { terminada: false, fecha_fin: fin, detalle: d }); await loadAll();
 }
 
 
