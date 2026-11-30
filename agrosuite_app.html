@@ -3267,10 +3267,25 @@ function tablaRegistroProdHTML(qs) {
 async function _usuarios() {
   const users = await sb('GET','usuarios?active=eq.true&order=nombre');
   el('content').innerHTML = ajustes_tabs() + `<div class="card"><div class="card-header"><div><div class="card-title">👥 Usuarios y roles</div>
-    <div class="card-sub">Gerente: ve todo sin editar · Administrador: ve y edita todo · Jefe de campo: registra labores y ve Gantt y producción · Encargado de riego: registra riego y fertilización, ve calendario y producción.</div></div></div>
+    <div class="card-sub">Gerente: ve todo sin editar · Administrador: ve y edita todo · Jefe de campo: recibe tareas, registra labores y ve Gantt y producción · Encargado de riego: registra riego y fertilización, ve calendario y producción.</div></div>
+    ${esAdmin()?`<button class="tbtn tbtn-primary" onclick="nuevoUsuarioCampo()">+ Usuario de campo</button>`:''}</div>
+    <div class="small muted" style="margin-bottom:8px;">Jefes de campo y encargados de riego entran eligiendo su nombre, sin correo. Administradores y gerentes se crean con correo desde "Crear cuenta" en la pantalla de ingreso.</div>
     ${users.map(u=>`<div class="stat-row"><div class="avatar">${esc(u.nombre.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div>
-      <div style="flex:1;"><div style="font-weight:700;">${esc(u.nombre)}</div><div class="small muted">${esc(u.email)}</div></div>
+      <div style="flex:1;"><div style="font-weight:700;">${esc(u.nombre)}</div><div class="small muted">${u.login_campo?`👷 Ingresa con nombre y clave · ${u.clave_definida?'✅ clave creada':'⏳ aún no crea su clave'}`:esc(u.email)}</div></div>
+      ${esAdmin()&&u.login_campo&&u.clave_definida?`<button class="tbtn tbtn-sm" title="Borra la clave; la persona crea una nueva al entrar" onclick="resetClave(${u.id},'${esc(u.nombre).replace(/'/g,"\\'")}')">🔑 Nueva clave</button>`:''}
       ${esAdmin()?`<select class="sel" onchange="cambiarRol(${u.id},this.value)">${ROLES.map(r=>`<option ${r===(ROL_INFO[u.rol]?u.rol:'')?'selected':''}>${r}</option>`).join('')}${ROL_INFO[u.rol]?'':`<option selected>${esc(u.rol||'—')}</option>`}</select>`:`<span class="tbadge tb-gray">${esc(u.rol)}</span>`}</div>`).join('')}</div>`;
+}
+function nuevoUsuarioCampo() {
+  showModal('Nuevo usuario de campo', `<div style="display:grid;gap:12px;"><div><label>Nombre y apellido</label><input id="uc-n" class="big-input" placeholder="Ej: Juan Pérez"></div>
+    <div><label>Rol</label><select id="uc-r" class="big-input"><option>Jefe de Campo</option><option>Encargado de Riego</option></select></div>
+    <div class="hint">No necesita correo. La primera vez que entre, elige su nombre y crea su propia clave.</div></div>`, async()=>{
+    const n = el('uc-n').value.trim(); if (!n) { alert('Falta el nombre'); throw new Error('nombre'); }
+    await sb('POST', 'rpc/agrosuite_crear_usuario_campo', { p_nombre: n, p_rol: el('uc-r').value }); toast('✅ Usuario creado'); await loadAll(); AJ_TAB='usuarios'; ajustes_render();
+  });
+}
+async function resetClave(id, nombre) {
+  if (!confirm(`¿Borrar la clave de ${nombre}? La próxima vez que entre creará una nueva.`)) return;
+  await sb('POST', 'rpc/agrosuite_reset_clave', { p_id: id }); toast('🔑 Clave borrada'); AJ_TAB='usuarios'; ajustes_render();
 }
 async function cambiarRol(id, rol) { await sb('PATCH', `usuarios?id=eq.${id}`, { rol }); toast('✅ Rol actualizado'); const u = ALL_USERS.find(x=>x.id===id); if (u) u.rol = rol; if (id===myProfile().id) { SESSION.profile.rol = rol; renderNav(); } }
 const AJ_TABS_ROL = { 'Administrador': ['temporadas','alertas','estaciones','campos','usuarios','exportar'], 'Gerente Agrícola': ['temporadas','alertas','exportar'] };
@@ -3817,6 +3832,74 @@ async function reabrirTarea(id) {
   const l = LABORES_DATA.find(x=>x.id===id); if (!l) return; const d = { ...(l.detalle||{}) }; const fin = d.completada?.fin_planificado || null; delete d.completada;
   await sb('PATCH', `labores?id=eq.${id}`, { terminada: false, fecha_fin: fin, detalle: d }); await loadAll();
 }
+
+// ================================================================
+// INGRESO: personal de campo elige su nombre y entra con su clave
+// (la crea en el primer ingreso). Admin y gerente: correo y contraseña.
+// ================================================================
+let LOGIN = { modo: 'campo', usuarios: null, sel: null };
+async function cargarUsuariosCampo() {
+  try { const r = await fetch(`${SB_URL}/rest/v1/rpc/agrosuite_usuarios_campo`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+    LOGIN.usuarios = r.ok ? await r.json() : []; } catch(e) { LOGIN.usuarios = []; }
+}
+function showLogin() {
+  if (LOGIN.usuarios===null) { cargarUsuariosCampo().then(showLogin); }
+  const us = LOGIN.usuarios || []; const u = us.find(x=>x.id===LOGIN.sel);
+  const cabecera = `<div style="text-align:center;margin-bottom:18px;"><div style="font-size:36px;">🌿</div><div style="font-size:20px;font-weight:800;color:var(--green);">AgroSuite</div><div style="font-size:12px;color:var(--text3);">Gestión agrícola</div></div>`;
+  let cuerpo;
+  if (LOGIN.modo==='campo') {
+    if (!u) cuerpo = `<div style="font-weight:800;font-size:16px;margin-bottom:10px;">¿Quién está entrando?</div>
+      ${LOGIN.usuarios===null ? '<div class="loading"><div class="spinner"></div>Cargando…</div>' : us.length ? `<div style="display:grid;gap:8px;">${us.map(x=>`<button class="bigbtn" style="display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;" onclick="LOGIN.sel=${x.id};showLogin()">
+        <span style="font-size:26px;">${x.rol==='Encargado de Riego'?'💧':'👷'}</span><span><b style="font-size:16px;">${esc(x.nombre)}</b><br><span class="small muted">${esc(x.rol)}</span></span></button>`).join('')}</div>` : '<div class="muted">No hay usuarios de campo.</div>'}
+      <div style="text-align:center;margin-top:18px;"><a href="#" onclick="LOGIN.modo='correo';showLogin();return false;" class="small">Administrador o gerente: entrar con correo →</a></div>`;
+    else if (!u.clave_definida) cuerpo = `<div style="font-weight:800;font-size:17px;">Hola ${esc(u.nombre.split(' ')[0])} 👋</div><div class="muted" style="margin:4px 0 14px;">Es tu primer ingreso. Crea tu clave de al menos 4 números y no la compartas.</div>
+      <div style="margin-bottom:10px;"><label>Tu nueva clave</label><input id="lc-p1" class="big-input" type="password" inputmode="numeric" autocomplete="new-password"></div>
+      <div style="margin-bottom:14px;"><label>Repite la clave</label><input id="lc-p2" class="big-input" type="password" inputmode="numeric" autocomplete="new-password" onkeydown="if(event.key==='Enter')loginCampo(true)"></div>
+      <button class="btn-save" style="width:100%;" onclick="loginCampo(true)">Crear clave y entrar</button>
+      <div id="lc-err" style="color:var(--red);font-size:13px;margin-top:8px;text-align:center;"></div>
+      <div style="text-align:center;margin-top:14px;"><a href="#" onclick="LOGIN.sel=null;showLogin();return false;">← No soy ${esc(u.nombre.split(' ')[0])}</a></div>`;
+    else cuerpo = `<div style="font-weight:800;font-size:17px;">${u.rol==='Encargado de Riego'?'💧':'👷'} ${esc(u.nombre)}</div><div class="muted" style="margin:4px 0 14px;">${esc(u.rol)}</div>
+      <div style="margin-bottom:14px;"><label>Clave</label><input id="lc-p1" class="big-input" type="password" inputmode="numeric" autocomplete="current-password" onkeydown="if(event.key==='Enter')loginCampo(false)"></div>
+      <button class="btn-save" style="width:100%;" onclick="loginCampo(false)">Entrar</button>
+      <div id="lc-err" style="color:var(--red);font-size:13px;margin-top:8px;text-align:center;"></div>
+      <div class="small muted" style="margin-top:10px;text-align:center;">¿Olvidaste la clave? Pide al administrador que te dé una nueva.</div>
+      <div style="text-align:center;margin-top:14px;"><a href="#" onclick="LOGIN.sel=null;showLogin();return false;">← No soy ${esc(u.nombre.split(' ')[0])}</a></div>`;
+  } else {
+    cuerpo = `<div class="tabs"><div class="tab active" id="tab-li" onclick="swTab('login')">Iniciar sesión</div><div class="tab" id="tab-rg" onclick="swTab('register')">Crear cuenta</div></div>
+      <div id="form-login"><div style="margin-bottom:10px;"><label>Email</label><input id="li-e" type="email" placeholder="tu@email.cl"></div>
+        <div style="margin-bottom:14px;"><label>Contraseña</label><input id="li-p" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+        <button class="btn-primary" onclick="doLogin()">Entrar</button><div id="li-err" style="display:none;color:var(--red);font-size:11px;margin-top:8px;text-align:center;"></div></div>
+      <div id="form-register" style="display:none;"><div style="display:grid;gap:8px;margin-bottom:14px;">
+        <div><label>Nombre</label><input id="rg-n" type="text"></div><div><label>Email</label><input id="rg-e" type="email"></div>
+        <div><label>Contraseña (mín. 6 caracteres)</label><input id="rg-p" type="password"></div>
+        <input id="rg-r" type="hidden" value="Técnico Agrícola"><div class="hint">Para administradores y gerentes. Después el administrador asigna el rol en Ajustes → Usuarios.</div>
+        <input id="rg-m" type="hidden" value="porciones"></div>
+        <button class="btn-primary" onclick="doRegister()">Crear cuenta</button><div id="rg-err" style="display:none;color:var(--red);font-size:11px;margin-top:8px;text-align:center;"></div></div>
+      <div style="text-align:center;margin-top:18px;"><a href="#" onclick="LOGIN.modo='campo';showLogin();return false;" class="small">← Personal de campo: entrar con mi nombre</a></div>`;
+  }
+  el('content').innerHTML = `<div style="max-width:400px;margin:36px auto;"><div class="card" style="padding:24px;">${cabecera}${cuerpo}</div></div>`;
+  setTimeout(()=>el('lc-p1')?.focus(), 50);
+}
+async function loginCampo(primera) {
+  const u = (LOGIN.usuarios||[]).find(x=>x.id===LOGIN.sel); if (!u) return;
+  const err = m => { const e = el('lc-err'); if (e) e.textContent = m; };
+  const p1 = el('lc-p1').value.trim();
+  if (p1.length < 4) return err('La clave debe tener al menos 4 números');
+  try {
+    if (primera) {
+      if (p1 !== el('lc-p2').value.trim()) return err('Las dos claves no son iguales');
+      const r = await fetch(`${SB_URL}/rest/v1/rpc/agrosuite_crear_clave`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: u.id, p_clave: p1 }) });
+      if (!r.ok) { const d = await r.json().catch(()=>({})); return err(d.message || 'No se pudo crear la clave'); }
+    }
+    const data = await sbAuth('token?grant_type=password', { email: u.login, password: p1 });
+    if (!data.access_token) return err('Clave incorrecta');
+    SESSION = data; localStorage.setItem('sb_session', JSON.stringify(data));
+    LOGIN = { modo: 'campo', usuarios: null, sel: null };
+    try { sessionStorage.removeItem('agro_ver_como'); } catch(e) {} VER_COMO = null;
+    await loadProfile(); PAGE = ROL_INFO[miRol()].nav[0]; await loadAll();
+  } catch(e) { err('Sin conexión. Intenta de nuevo.'); }
+}
+function doLogout() { SESSION = null; localStorage.removeItem('sb_session'); try { sessionStorage.removeItem('agro_ver_como'); } catch(e) {} VER_COMO = null; WEATHER = null; ALL_USERS = []; LOGIN = { modo: 'campo', usuarios: null, sel: null }; showLogin(); }
 
 
 // ---- Sesión: renovar el token automáticamente (antes se cerraba la sesión cada hora) ----
