@@ -2476,10 +2476,10 @@ const SCHEMA = { riegos: true, ferts: true, tipos: true };
 
 // ---------- Roles ----------
 const ROL_INFO = {
-  'Administrador':      { icono: '🛡️', nav: ['inicio','registrar','tareas','clima','frio','produccion','poda','labores','riego','costos','ajustes'], edita: true },
+  'Administrador':      { icono: '🛡️', nav: ['inicio','tareas','clima','frio','produccion','poda','labores','riego','costos','ajustes'], oculto: ['registrar'], edita: true },
   'Gerente Agrícola':   { icono: '📈', nav: ['inicio','tareas','clima','frio','produccion','riego','labores','poda','costos','ajustes'], edita: false },
-  'Jefe de Campo':      { icono: '👷', nav: ['tareas','registrar','labores','riego','produccion'], edita: false },
-  'Encargado de Riego': { icono: '💧', nav: ['registrar','riego','labores','produccion'], edita: false },
+  'Jefe de Campo':      { icono: '👷', nav: ['tareas','labores'], oculto: ['registrar'], edita: false },
+  'Encargado de Riego': { icono: '💧', nav: ['tareas','riego','labores','produccion'], oculto: ['registrar'], edita: false },
 };
 const ROLES = Object.keys(ROL_INFO);
 function rolReal() {
@@ -2510,28 +2510,56 @@ function renderNav() {
   const nav = ROL_INFO[miRol()].nav;
   el('nav').innerHTML = `<div class="nav-section">${nav.map(p=>`<div class="nav-item ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')"><span class="ni">${NAV_DEF[p][0]}</span>${NAV_DEF[p][1]}${p==='tareas'?badgeTareasHTML():''}</div>`).join('')}</div>
     <div class="nav-section"><div class="nav-label">${ROL_INFO[miRol()].icono} ${miRol()}</div>
+    ${puedeVerTodo()?`<div class="nav-item" onclick="editarBarra()"><span class="ni">📱</span>Ordenar barra inferior</div>`:''}
     ${rolReal()==='Administrador'?`<div style="padding:4px 12px 10px;"><label style="font-size:11px;">👁️ Ver la app como</label><select class="sel" style="width:100%;" onchange="verComo(this.value)">${ROLES.map(r=>`<option ${r===miRol()?'selected':''}>${r}</option>`).join('')}</select></div>`:''}</div>`;
   let vb = el('vercomo-bar'); if (!vb) { el('content').insertAdjacentHTML('beforebegin', '<div id="vercomo-bar"></div>'); vb = el('vercomo-bar'); }
   vb.innerHTML = VER_COMO ? `<div style="background:#fff4d6;border-bottom:1px solid #eda100;padding:8px 16px;font-size:13.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo la app como <b>${esc(VER_COMO)}</b> · lo que registres queda a tu nombre <button class="tbtn tbtn-sm" onclick="verComo('Administrador')">Volver a Administrador</button></div>` : '';
-  const bn = nav.slice(0, nav.length>5 ? 4 : 5);
+  const bn = barraInferior();
   el('bottomnav').innerHTML = bn.map(p=>`<div class="bn ${PAGE===p?'active':''}" data-page="${p}" onclick="irA('${p}')" style="position:relative;"><span>${NAV_DEF[p][0]}</span>${NAV_CORTO[p]}${p==='tareas'?badgeTareasHTML(true):''}</div>`).join('')
-    + (nav.length>5 ? `<div class="bn" onclick="toggleSidebar(true)"><span>☰</span>Más</div>` : '');
+    + (nav.some(p=>!bn.includes(p)) ? `<div class="bn" onclick="toggleSidebar(true)"><span>☰</span>Más</div>` : '');
   el('urole').textContent = miRol();
   notificarTareas();
 }
 Object.assign(PAGE_TITLES, { tareas: 'Tareas del campo', registrar: 'Registrar trabajo', riego: 'Riego y fertilización', labores: 'Labores y carta Gantt', poda: 'Poda', costos: 'Costos' });
 PAGES_CON_TEMPORADA.add('riego'); PAGES_CON_TEMPORADA.add('costos'); PAGES_CON_TEMPORADA.add('poda'); PAGES_CON_TEMPORADA.add('labores');
+let REG_VOLVER = 'tareas';
+const BARRA_DEF = ['inicio','tareas','clima'];
+function barraInferior() {
+  const nav = ROL_INFO[miRol()].nav;
+  if (!puedeVerTodo()) return nav.slice(0, nav.length>5 ? 4 : 5);
+  const b = Array.isArray(aj().barra) && aj().barra.length ? aj().barra : BARRA_DEF;
+  return b.filter(p=>nav.includes(p)).slice(0, 4);
+}
+let BARRA_EDIT = null;
+function editarBarra() {
+  toggleSidebar(false); BARRA_EDIT = barraInferior().slice(); pintarEditarBarra(true);
+}
+function pintarEditarBarra(abrir) {
+  const nav = ROL_INFO[miRol()].nav.filter(p=>p!=='ajustes'); const b = BARRA_EDIT;
+  const html = `<div class="small muted" style="margin-bottom:10px;">Elige hasta 4 secciones para la barra de abajo del celular, en el orden que quieras. El resto queda en ☰ Más.</div>
+    ${b.map((p,i)=>`<div class="row" style="flex-wrap:nowrap;gap:8px;padding:8px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">
+      <span style="font-size:20px;">${NAV_DEF[p][0]}</span><b style="flex:1;">${NAV_CORTO[p]}</b>
+      <button class="tbtn tbtn-sm" ${i===0?'disabled':''} onclick="barraMover(${i},-1)">↑</button><button class="tbtn tbtn-sm" ${i===b.length-1?'disabled':''} onclick="barraMover(${i},1)">↓</button>
+      <button class="tbtn tbtn-sm" ${b.length<=1?'disabled':''} onclick="BARRA_EDIT.splice(${i},1);pintarEditarBarra()">✕</button></div>`).join('')}
+    <div class="small" style="font-weight:700;margin:12px 0 6px;">Agregar</div>
+    <div class="chips">${nav.filter(p=>!b.includes(p)).map(p=>`<div class="chip" style="${b.length>=4?'opacity:.4;pointer-events:none;':''}" onclick="BARRA_EDIT.push('${p}');pintarEditarBarra()">${NAV_DEF[p][0]} ${NAV_CORTO[p]}</div>`).join('')}</div>
+    <div class="row" style="margin-top:12px;"><button class="tbtn tbtn-sm" onclick="BARRA_EDIT=BARRA_DEF.slice();pintarEditarBarra()">Volver a Inicio · Tareas · Clima</button></div>`;
+  if (abrir) showModal('📱 Barra inferior', `<div id="barra-edit">${html}</div>`, async()=>{ await guardarAjustes({ barra: BARRA_EDIT }); renderNav(); toast('✅ Barra guardada'); });
+  else el('barra-edit').innerHTML = html;
+}
+function barraMover(i, d) { const b = BARRA_EDIT; const j = i+d; if (j<0||j>=b.length) return; [b[i], b[j]] = [b[j], b[i]]; pintarEditarBarra(); }
 function irA(page) {
-  const permitidas = ROL_INFO[miRol()].nav;
-  if (!permitidas.includes(page)) page = permitidas[0];
+  const permitidas = ROL_INFO[miRol()].nav.concat(ROL_INFO[miRol()].oculto||[]);
+  if (!permitidas.includes(page)) page = ROL_INFO[miRol()].nav[0];
+  if (page==='registrar' && PAGE!=='registrar' && ROL_INFO[miRol()].nav.includes(PAGE)) REG_VOLVER = PAGE;
   PAGE = page;
   destroyCharts(); renderNav(); renderPage(); toggleSidebar(false);
   el('content').scrollTop = 0;
 }
 function renderPage() {
   if (!SESSION) { showLogin(); return; }
-  const permitidas = ROL_INFO[miRol()].nav;
-  if (!permitidas.includes(PAGE)) PAGE = permitidas[0];
+  const permitidas = ROL_INFO[miRol()].nav.concat(ROL_INFO[miRol()].oculto||[]);
+  if (!permitidas.includes(PAGE)) PAGE = ROL_INFO[miRol()].nav[0];
   el('ptitle').textContent = PAGE_TITLES[PAGE] || PAGE;
   el('season-sel').style.display = PAGES_CON_TEMPORADA.has(PAGE) ? '' : 'none';
   el('topbar-extra').innerHTML = ['inicio','clima','frio'].includes(PAGE) ? selectorEstacionHTML('renderPage()') : '';
@@ -2632,6 +2660,7 @@ function registrar() {
   if (!REG) regNuevo(null);
   const tipos = tiposParaRol();
   el('content').innerHTML = `${avisoMigracion()}
+    <div style="margin-bottom:10px;"><button class="tbtn" onclick="REG=null;irA(REG_VOLVER||'tareas')">← Volver a ${NAV_CORTO[REG_VOLVER]||'Tareas'}</button></div>
     <div id="reg-repetir"></div>
     <div class="paso"><div class="paso-t"><span class="paso-n">1</span>${REG.editId?'Editando: ':''}¿Qué trabajo hiciste?</div>
       <div class="tiles">${tipos.map(t=>`<div class="tile ${REG.tipo===t.nombre?'on':''}" onclick="regTipo('${esc(t.nombre).replace(/'/g,"\\'")}')"><span class="te">${t.icono}</span>${esc(t.nombre)}</div>`).join('')}
@@ -2805,6 +2834,7 @@ async function guardarRegistro() {
     REG = null; regNuevo(null); REG.campo_id = campo;
     await loadAll();
     if (tipo==='Cosecha') { if (await sincronizarProduccion()) await loadAll(); }
+    if (PAGE==='registrar' && REG_VOLVER && ROL_INFO[miRol()].nav.includes(REG_VOLVER)) { REG = null; irA(REG_VOLVER); return; }
     if (PAGE==='registrar') { el('content').insertAdjacentHTML('afterbegin', `<div class="alert a-green"><span>✅</span><div><div class="alert-title">${esc(tipo)} guardado</div>Ya aparece en ${['Riego','Fertilización'].includes(tipo)?'el calendario de riego':'la carta Gantt'}. <a href="#" onclick="irA('${['Riego','Fertilización'].includes(tipo)?'riego':'labores'}');return false;">Ver →</a></div></div>`); }
   } catch(e) { console.error(e); alert('No se pudo guardar: '+(e.message||e)); btn.disabled = false; btn.textContent = '💾 Guardar'; }
 }
@@ -2840,13 +2870,14 @@ function cargarEnREG(x) {
       kgCosecha: { ...(r.detalle?.kg_cosecha||{}) }, litros_maq: r.detalle?.litros_maquina || REG.litros_maq, fecha_fin: (r.fecha_fin && r.fecha_inicio && r.fecha_fin!==r.fecha_inicio) ? r.fecha_fin : null });
   }
 }
-function repetirRegistro(i) { const x = misRegistros()[i]; cargarEnREG(x); REG.fecha = ymd(hoyLocal()); REG.fecha_fin = null; REG.kgCosecha = {}; registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50); }
+function repetirRegistro(i) { const x = misRegistros()[i]; cargarEnREG(x); REG.fecha = ymd(hoyLocal()); REG.fecha_fin = null; REG.kgCosecha = {}; delete REG.editId; if (PAGE!=='registrar') { if (ROL_INFO[miRol()].nav.includes(PAGE)) REG_VOLVER = PAGE; PAGE = 'registrar'; destroyCharts(); renderNav(); el('ptitle').textContent = PAGE_TITLES.registrar||'Registrar'; } registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50); }
 function editarRegistro(i) { const x = misRegistros()[i]; editarRegistroDe(x.tabla, x.r.id); }
 function editarRegistroDe(tabla, id) {
   const r = (tabla==='riegos'?RIEGOS:tabla==='fertilizaciones'?FERTS:LABORES_DATA).find(z=>z.id===id); if (!r) return;
   cargarEnREG({ tabla, r }); REG.editId = id; REG.editTabla = tabla;
   REG.fecha = tabla==='labores' ? (REG.fecha_fin ? r.fecha_inicio : (r.fecha_fin || r.fecha_inicio || ymd(hoyLocal()))) : r.fecha;
-  PAGE = 'registrar'; if (!ROL_INFO[miRol()].nav.includes('registrar')) { /* admin/gerente: abrir igual */ }
+  if (PAGE!=='registrar' && ROL_INFO[miRol()].nav.includes(PAGE)) REG_VOLVER = PAGE;
+  PAGE = 'registrar'; renderNav();
   destroyCharts(); el('ptitle').textContent = 'Editar registro'; el('season-sel').style.display='none'; el('topbar-extra').innerHTML='';
   registrar(); setTimeout(()=>el('reg-form')?.scrollIntoView({behavior:'smooth'}),50);
 }
@@ -2892,17 +2923,17 @@ function labores() {
       <span class="spacer"></span>
       ${puedeVerTodo()?`<button class="tbtn" onclick="exportarExcel(['Labores','Gantt'])">⬇️ Excel</button>`:''}
       ${esAdmin()?`<button class="tbtn" onclick="formFenologia()">🌸 Estado fenológico</button>`:''}
-      ${ROL_INFO[miRol()].nav.includes('registrar')?`<button class="tbtn tbtn-primary" onclick="REG=null;irA('registrar')">➕ Registrar labor</button>`:''}
+      ${esAdmin()||miRol()==='Jefe de Campo'?`<button class="tbtn tbtn-primary" onclick="REG=null;regNuevo(null);REG.modoTarea=true;REG.terminada=${esAdmin()?'false':'true'};irA('registrar')">${esAdmin()?'📌 Crear tarea':'➕ Agregar trabajo'}</button>`:''}
     </div>
-    <div class="kpi-grid">
+    ${miRol()==='Jefe de Campo'?'':`<div class="kpi-grid">
       <div class="metric"><div class="metric-label">📋 Labores temporada ${t.label}</div><div class="metric-val">${ls.length}</div><div class="metric-sub">${term} terminadas · ${curso} en curso</div></div>
       <div class="metric"><div class="metric-label">✅ Avance</div><div class="metric-val">${ls.length?Math.round(100*term/ls.length):0}<small>%</small></div><div class="bar" style="margin-top:6px;"><div class="bar-fill" style="width:${ls.length?Math.round(100*term/ls.length):0}%"></div></div></div>
       ${puedeVerTodo()?`<div class="metric"><div class="metric-label">💰 Costo registrado</div><div class="metric-val">$${nf(costo)}</div><div class="metric-sub">${ls.filter(l=>l.costo_total).length} labores con costo</div></div>`:''}
-    </div>
-    <div class="card"><div class="card-header"><div><div class="card-title">📊 Carta Gantt</div><div class="card-sub">Barra llena = terminada · clara = en curso · línea roja = hoy · 🌸 = estados fenológicos. Toca una barra o ícono para ver el detalle.</div></div></div>
-      <div class="legend">${Object.entries(CAT_COLOR).filter(([k])=>k!=='poda'&&k!=='riego'&&k!=='fertilizacion').map(([k,c])=>`<span><i style="background:${c};height:10px;width:10px;border-radius:3px"></i>${CAT_LABEL[k]}</span>`).join('')}${FEN_ESTADOS.map(([,l,i])=>`<span>${i} ${l}</span>`).join('')}</div>
-      ${ganttHTML(ls, fenEventos())}</div>
-    <div class="card"><div class="card-header"><div class="card-title">Lista de labores</div></div>
+    </div>`}
+    <div class="card"><div class="card-header"><div><div class="card-title">📊 Carta Gantt</div><div class="card-sub">Una fila por labor y campo · llena = terminada · clara = pendiente · rojo = hoy. Toca una barra para ver la ficha.</div></div>
+      <div class="seg">${[['mes','6 semanas'],['temporada','Temporada']].map(([k,l])=>`<button class="${(LAB_FILTRO.rango||'mes')===k?'on':''}" onclick="LAB_FILTRO.rango='${k}';labores()">${l}</button>`).join('')}</div></div>
+      ${ganttCompactoHTML(ls, fenEventos())}</div>
+    <details class="card"><summary style="cursor:pointer;font-weight:800;">📋 Lista de labores (${ls.length})</summary>
       ${ls.length?`<div class="table-wrap"><table><thead><tr><th>Labor</th><th>Dónde</th><th>Fechas</th><th>Estado</th><th></th></tr></thead><tbody>
       ${[...ls].reverse().map(l=>{ const av = avanceLabor(l); const venc = !l.terminada && l.fecha_fin && l.fecha_fin < ymd(hoyLocal());
         const det = [ (l.personal_tipo||l.mano_obra)==='contratista' ? '🚐 '+(l.contratista||'Contratista') : '👷 Campo', l.n_personas?l.n_personas+' pers.':'', formatProductos(l)!=='—'?formatProductos(l):'', l.maquinadas?l.maquinadas+' maq.':'', l.has_aplicadas?l.has_aplicadas+' ha':'', puedeVerTodo()&&l.costo_total?'$'+nf(l.costo_total):'' ].filter(Boolean).join(' · ');
@@ -2911,7 +2942,7 @@ function labores() {
         <td class="small">${l.fecha_inicio?fechaCorta(l.fecha_inicio):''}${l.fecha_fin&&l.fecha_fin!==l.fecha_inicio?' → '+fechaCorta(l.fecha_fin):''}</td>
         <td>${l.terminada?'<span class="tbadge tb-green">Terminada</span>':venc?'<span class="tbadge tb-red">Atrasada</span>':`<span class="tbadge tb-amber">En curso${av!=null?' '+av+'%':''}</span>`}</td>
         <td style="white-space:nowrap;">${puedeEditarRegistro(l)?`${!l.terminada?`<button class="tbtn tbtn-sm" title="Terminar hoy" onclick="terminarLabor(${l.id})">✅</button>`:''}<button class="tbtn tbtn-sm" onclick="editarRegistroDe('labores',${l.id})">✏️</button>`:''}${esAdmin()?`<button class="tbtn tbtn-sm" onclick="eliminarLabor(${l.id})">🗑️</button>`:''}</td></tr>`; }).join('')}
-      </tbody></table></div>`:'<div class="empty">Sin labores en esta temporada</div>'}</div>`;
+      </tbody></table></div>`:'<div class="empty">Sin labores en esta temporada</div>'}</details>`;
 }
 function labTipoToggle(x) { const i = LAB_FILTRO.tipos.indexOf(x); if (i>=0) LAB_FILTRO.tipos.splice(i,1); else LAB_FILTRO.tipos.push(x); LAB_FILTRO.abierto = true; labores(); }
 async function terminarLabor(id) { const l = LABORES_DATA.find(x=>x.id===id); await sb('PATCH',`labores?id=eq.${id}`,{terminada:true, fecha_fin: l?.fecha_fin || ymd(hoyLocal())}); await loadAll(); }
@@ -3796,13 +3827,17 @@ function tareas() {
   const permiso = ('Notification' in window) ? Notification.permission : 'no';
   el('content').innerHTML = `
     <div class="row" style="margin-bottom:14px;">
+      ${miRol()==='Encargado de Riego'?`<div><div style="font-size:22px;font-weight:800;">¿Qué hiciste hoy?</div><div class="small muted">Anota el riego o la fertilización por sector de riego.</div></div>`:`
       <div><div style="font-size:22px;font-weight:800;">${pend.length} tarea${pend.length===1?'':'s'} pendiente${pend.length===1?'':'s'}</div>
-        <div class="small muted">${recibeTareas()?'Toca ✅ cuando termines cada una.':'Labores creadas como pendientes. El Jefe de Campo las ve y las marca terminadas.'}</div></div>
+        <div class="small muted">${recibeTareas()?'Toca ✅ cuando termines cada una.':'Labores creadas como pendientes. El Jefe de Campo las ve y las marca terminadas.'}</div></div>`}
       <span class="spacer"></span>
       ${recibeTareas()&&permiso==='default'?`<button class="tbtn" onclick="activarAvisos()">🔔 Activar avisos</button>`:''}
       ${puedeMarcar?`<button class="tbtn tbtn-primary" style="height:44px;" onclick="REG=null;regNuevo(null);REG.modoTarea=true;REG.terminada=${esAdmin()?'false':'true'};irA('registrar')">${esAdmin()?'📌 Crear tarea':'➕ Hice un trabajo que no estaba en la lista'}</button>`:''}
     </div>
-    ${pend.length ? pend.map(l=>{ const venc = l.fecha_fin && l.fecha_fin < hoy; const futura = l.fecha_inicio && l.fecha_inicio > hoy;
+    ${miRol()==='Encargado de Riego'?`<div class="bigbtns" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
+      <div class="bigbtn" style="padding:18px;font-size:17px;" onclick="REG=null;regNuevo('Riego');irA('registrar')">💧<br>Registrar riego</div>
+      <div class="bigbtn" style="padding:18px;font-size:17px;" onclick="REG=null;regNuevo('Fertilización');irA('registrar')">🧂<br>Registrar fertilización</div></div>`:''}
+    ${miRol()==='Encargado de Riego' ? '' : pend.length ? pend.map(l=>{ const venc = l.fecha_fin && l.fecha_fin < hoy; const futura = l.fecha_inicio && l.fecha_inicio > hoy;
       return `<div class="card" style="border-left:5px solid ${CAT_COLOR[l.categoria]||'#888'};${nuevasIds.has(l.id)?'box-shadow:0 0 0 2px var(--red) inset;':''}">
         <div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px;">
           <div style="font-size:30px;line-height:1;">${tipoInfo(l.nombre).icono}</div>
@@ -3815,7 +3850,8 @@ function tareas() {
         ${puedeMarcar?`<div class="row" style="margin-top:10px;gap:8px;"><button class="btn-save" style="flex:1;height:48px;" onclick="completarTarea(${l.id})">✅ Terminada</button>
           ${puedeEditarRegistro(l)||esAdmin()?`<button class="tbtn" style="height:48px;" onclick="editarRegistroDe('labores',${l.id})">✏️</button>`:''}</div>`:''}
       </div>`; }).join('') : `<div class="card"><div class="empty">🎉 No hay tareas pendientes</div></div>`}
-    ${hechas.length?`<div class="card"><div class="card-title" style="margin-bottom:8px;">✅ Terminadas recientemente</div>
+    ${['Jefe de Campo','Encargado de Riego'].includes(miRol()) ? realizadasHTML() : ''}
+    ${hechas.length && puedeVerTodo()?`<div class="card"><div class="card-title" style="margin-bottom:8px;">✅ Terminadas recientemente</div>
       ${hechas.map(l=>`<div class="rep"><span class="ri">${tipoInfo(l.nombre).icono}</span><div style="flex:1;min-width:0;"><div style="font-weight:700;">${esc(l.nombre)} · ${esc(CAMPOS.find(c=>c.id===l.campo_id)?.nombre||'')}</div>
         <div class="small muted">${esc(sectoresTexto(l))} · terminada el ${fechaCorta(l.detalle.completada.fecha)} por ${esc(l.detalle.completada.por||'')}</div></div>
         ${puedeMarcar?`<button class="tbtn tbtn-sm" title="Volver a pendiente" onclick="reabrirTarea(${l.id})">↩️</button>`:''}</div>`).join('')}</div>`:''}`;
@@ -3831,6 +3867,18 @@ async function completarTarea(id) {
 async function reabrirTarea(id) {
   const l = LABORES_DATA.find(x=>x.id===id); if (!l) return; const d = { ...(l.detalle||{}) }; const fin = d.completada?.fin_planificado || null; delete d.completada;
   await sb('PATCH', `labores?id=eq.${id}`, { terminada: false, fecha_fin: fin, detalle: d }); await loadAll();
+}
+
+// Lo que la persona registró o terminó últimamente, con repetir y editar
+function realizadasHTML() {
+  const uid = myProfile().id; const lista = misRegistros().filter(x=>x.tabla!=='labores' || x.r.terminada).slice(0, 12);
+  const terminadasPorMi = LABORES_DATA.filter(l=>l.terminada && l.usuario_id!==uid && l.detalle?.completada?.por===(myProfile().nombre||myProfile().email)).slice(0, 8);
+  if (!lista.length && !terminadasPorMi.length) return '';
+  return `<div class="card"><div class="card-title" style="margin-bottom:8px;">✅ Realizadas</div>
+    ${lista.map((x,i)=>`<div class="rep"><span class="ri">${x.icono}</span><div style="flex:1;min-width:0;"><div style="font-weight:700;">${esc(x.titulo)}</div><div class="small muted">${x.fecha?fechaCorta(x.fecha)+' · ':''}${esc(x.sub)}</div></div>
+      <button class="tbtn tbtn-sm" title="Repetir hoy" onclick="REG_VOLVER='tareas';repetirRegistro(${misRegistros().indexOf(x)})">🔁</button><button class="tbtn tbtn-sm" title="Corregir" onclick="REG_VOLVER='tareas';editarRegistroDe('${x.tabla}',${x.r.id})">✏️</button></div>`).join('')}
+    ${terminadasPorMi.map(l=>`<div class="rep"><span class="ri">${tipoInfo(l.nombre).icono}</span><div style="flex:1;min-width:0;"><div style="font-weight:700;">${esc(l.nombre)}</div><div class="small muted">${fechaCorta(l.detalle.completada.fecha)} · ${esc(CAMPOS.find(c=>c.id===l.campo_id)?.nombre||'')} · ${esc(sectoresTexto(l))}</div></div>
+      <button class="tbtn tbtn-sm" title="Volver a pendiente" onclick="reabrirTarea(${l.id})">↩️</button></div>`).join('')}</div>`;
 }
 
 // ================================================================
@@ -3900,6 +3948,69 @@ async function loginCampo(primera) {
   } catch(e) { err('Sin conexión. Intenta de nuevo.'); }
 }
 function doLogout() { SESSION = null; localStorage.removeItem('sb_session'); try { sessionStorage.removeItem('agro_ver_como'); } catch(e) {} VER_COMO = null; WEATHER = null; ALL_USERS = []; LOGIN = { modo: 'campo', usuarios: null, sel: null }; showLogin(); }
+
+// ================================================================
+// GANTT COMPACTO: una fila por labor y campo, ajustada al ancho de la pantalla
+// ================================================================
+function ganttCompactoHTML(ls, fen=[]) {
+  const hoy = ymd(hoyLocal()); const rango = LAB_FILTRO.rango || 'mes';
+  const t = tempAgricola();
+  const [d0, d1] = rango==='mes' ? [addDays(hoy, -21), addDays(hoy, 21)] : [t.inicio, t.fin < addDays(hoy, 30) ? t.fin : addDays(hoy, 30)];
+  const fin = l => l.fecha_fin || (l.terminada ? l.fecha_inicio : (hoy > l.fecha_inicio ? hoy : addDays(l.fecha_inicio, 3)));
+  const vis = ls.filter(l=>l.fecha_inicio && l.fecha_inicio<=d1 && fin(l)>=d0);
+  const fenV = fen.filter(e=>e.fecha>=d0 && e.fecha<=d1);
+  if (!vis.length && !fenV.length) return `<div class="empty">Sin labores entre el ${fechaCorta(d0)} y el ${fechaCorta(d1)}${rango==='mes'?' · prueba con "Temporada"':''}</div>`;
+  const filasMap = {};
+  vis.forEach(l=>{ const k = l.campo_id+'|'+l.nombre; (filasMap[k] = filasMap[k] || { campo_id: l.campo_id, nombre: l.nombre, ls: [] }).ls.push(l); });
+  const filas = Object.values(filasMap).sort((a,b)=>(CAMPOS.find(c=>c.id===a.campo_id)?.nombre||'').localeCompare(CAMPOS.find(c=>c.id===b.campo_id)?.nombre||'') || a.nombre.localeCompare(b.nombre));
+  const fenCampos = [...new Set(fenV.map(e=>e.campo_id))];
+  const ancho = Math.max(320, (el('content')?.clientWidth || 900) - 40);
+  const movil = ancho < 620; const labelW = movil ? 112 : 190; const barH = movil ? 20 : 18, gap = 6;
+  const dias = diffDays(d1, d0) + 1; const px = (ancho - labelW - 6) / dias;
+  const W = ancho, top0 = 20 + fenCampos.length*(barH+gap), H = top0 + filas.length*(barH+gap) + 16;
+  const xOf = f => labelW + diffDays(f, d0)*px;
+  let ticks = '';
+  for (let i=0;i<dias;i++) { const f = addDays(d0,i); const dw = new Date(f+'T12:00:00').getDay();
+    if ((rango==='mes' && dw===1) || (rango!=='mes' && f.slice(8)==='01')) ticks += `<line x1="${xOf(f)}" y1="14" x2="${xOf(f)}" y2="${H-12}" stroke="#eef0ec"/><text x="${xOf(f)+2}" y="10" font-size="9.5" fill="#808c82">${rango==='mes'?parseInt(f.slice(8))+'/'+parseInt(f.slice(5,7)):new Date(f+'T12:00:00').toLocaleDateString('es-CL',{month:'short'})}</text>`; }
+  let campoPrev = null;
+  const cuerpo = filas.map((r,i)=>{
+    const y = top0 + i*(barH+gap); const campo = CAMPOS.find(c=>c.id===r.campo_id)?.nombre||'';
+    const col = CAT_COLOR[r.ls[0].categoria || tipoInfo(r.nombre).categoria] || '#808c82';
+    const sep = campo!==campoPrev ? (campoPrev=campo, `${i>0?`<line x1="0" y1="${y-gap/2}" x2="${W}" y2="${y-gap/2}" stroke="#cfd5ca"/>`:''}`) : '';
+    const etiqueta = `${tipoInfo(r.nombre).icono} ${r.nombre}`;
+    return `${sep}<text x="${labelW-6}" y="${y+barH/2+4}" text-anchor="end" font-size="${movil?10.5:11.5}" font-weight="700" fill="#1b241d">${esc(etiqueta.slice(0, movil?15:24))}</text>
+      ${!movil?'':`<text x="2" y="${y+barH/2+4}" font-size="9" fill="#808c82"></text>`}
+      ${r.ls.map(l=>{ const a = l.fecha_inicio<d0?d0:l.fecha_inicio, b = fin(l)>d1?d1:fin(l); const x = xOf(a), w = Math.max(Math.max(px, 5), (diffDays(b,a)+1)*px);
+        return `<g style="cursor:pointer" onclick="verFichaLabor(${l.id})"><title>${esc(`${l.nombre} — ${campo} · ${sectoresTexto(l)} (${fechaCorta(l.fecha_inicio)}${l.fecha_fin&&l.fecha_fin!==l.fecha_inicio?' → '+fechaCorta(l.fecha_fin):''})${l.terminada?' ✓':' pendiente'}`)}</title>
+          <rect x="${x}" y="${y}" width="${w}" height="${barH}" rx="4" fill="${col}" opacity="${l.terminada?.95:.35}" stroke="${l.terminada?'none':col}" stroke-width="1.2"/></g>`; }).join('')}`;
+  }).join('');
+  const campoLbl = filas.length ? '' : '';
+  const fenRows = fenCampos.map((cid,i)=>{ const y = 20 + i*(barH+gap);
+    return `<rect x="0" y="${y-2}" width="${W}" height="${barH+4}" fill="#fdf3f7"/><text x="${labelW-6}" y="${y+barH/2+4}" text-anchor="end" font-size="10.5" font-weight="700" fill="#9d2f5d">🌸 ${esc((CAMPOS.find(c=>c.id===cid)?.nombre||'').slice(0,14))}</text>
+      ${fenV.filter(e=>e.campo_id===cid).map(e=>`<g><title>${esc(e.label)} — ${esc(e.sector||'')} (${fechaCorta(e.fecha)})</title><text x="${xOf(e.fecha)+px/2}" y="${y+barH/2+5}" text-anchor="middle" font-size="14">${e.icono}</text></g>`).join('')}`; }).join('');
+  // nombre del campo al inicio de cada bloque
+  let prev = null; const bloques = filas.map((r,i)=>{ const campo = CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''; if (campo===prev) return ''; prev = campo; const y = top0 + i*(barH+gap);
+    return `<text x="${labelW+4}" y="${y-1}" font-size="9" font-weight="800" fill="#808c82" letter-spacing=".04em">${esc(campo.toUpperCase())}</text>`; }).join('');
+  const xh = xOf(hoy);
+  return `<div style="overflow-x:hidden;"><svg viewBox="0 0 ${W} ${H}" width="100%" style="font-family:inherit;display:block;max-width:${W}px;">${ticks}${fenRows}${cuerpo}${bloques}
+    <line x1="${xh}" y1="12" x2="${xh}" y2="${H-12}" stroke="#b42318" stroke-width="2"/><text x="${xh+3}" y="${H-2}" font-size="9.5" fill="#b42318" font-weight="700">hoy</text></svg></div>`;
+}
+function verFichaLabor(id) {
+  const l = LABORES_DATA.find(x=>x.id===id); if (!l) return;
+  const campo = CAMPOS.find(c=>c.id===l.campo_id)?.nombre||'';
+  const puede = puedeEditarRegistro(l) || miRol()==='Jefe de Campo';
+  const ov = document.createElement('div'); ov.className = 'modal-overlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.onclick = e=>{ if (e.target===ov) ov.remove(); };
+  ov.innerHTML = `<div class="modal-box" style="background:var(--card);border-radius:var(--r2);border:1px solid var(--border);padding:18px;width:460px;max-width:100%;max-height:88vh;overflow-y:auto;">
+    <div style="font-size:17px;font-weight:800;margin-bottom:10px;">${tipoInfo(l.nombre).icono} ${esc(l.nombre)}</div><div style="display:grid;gap:6px;">
+    <div>🗺️ <b>${esc(campo)}</b> · ${esc(sectoresTexto(l))}</div>
+    <div class="small muted">📅 ${l.fecha_inicio?diaLargo(l.fecha_inicio):''}${l.fecha_fin&&l.fecha_fin!==l.fecha_inicio?' → '+diaLargo(l.fecha_fin):''} · ${l.terminada?'<span class="tbadge tb-green">Terminada</span>':'<span class="tbadge tb-amber">Pendiente</span>'}</div>
+    ${fichaLaborHTML(l)}
+    ${!l.terminada&&puede?`<button class="btn-save" style="margin-top:8px;" onclick="this.closest('.modal-overlay').remove();completarTarea(${l.id})">✅ Marcar terminada</button>`:''}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="tbtn" onclick="this.closest('.modal-overlay').remove()">Cerrar</button></div></div>`;
+  document.body.appendChild(ov);
+}
 
 
 // ---- Sesión: renovar el token automáticamente (antes se cerraba la sesión cada hora) ----
