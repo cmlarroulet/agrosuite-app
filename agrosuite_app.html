@@ -2563,7 +2563,7 @@ function renderPage() {
   el('ptitle').textContent = PAGE_TITLES[PAGE] || PAGE;
   el('season-sel').style.display = PAGES_CON_TEMPORADA.has(PAGE) ? '' : 'none';
   el('topbar-extra').innerHTML = ['inicio','clima','frio'].includes(PAGE) ? selectorEstacionHTML('renderPage()') : '';
-  const pages = {inicio, registrar, tareas, clima, frio, produccion, poda, labores, riego, costos, fenologia, ajustes};
+  const pages = {inicio, registrar, tareas, clima, frio, produccion, poda, labores, riego, costos, fenologia, ajustes, cuaderno};
   (pages[PAGE] || inicio)();
 }
 // Temporada agrícola: 1 jul → 30 jun (la del selector de arriba)
@@ -3274,6 +3274,7 @@ function inicio() {
       ${!RIEGOS.length?'<div class="src-note">Aún no hay riegos registrados. El encargado de riego los ingresa desde "Registrar".</div>':''}</div>`);
   if (semanas.length) CHARTS.iniCostos = new Chart(el('chIniCostos'), { type: 'bar', data: { labels: semanas.map(s=>fechaCorta(s)), datasets: [{ label: 'Costo semanal', data: semanas.map(sumSem), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 30 }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c=>'$'+nf(c.parsed.y) } } }, scales: { x: { grid: { display: false } }, y: { grid: { color: GRID }, ticks: { callback: v=>'$'+nf(v) } } } } });
+  cuInicioMontar();
 }
 
 // Producción: la columna de estimación ahora usa los parámetros de poda de cada especie
@@ -4046,6 +4047,1576 @@ async function sb(method, table, body=null, query='', _retry=true) {
   }
   return data;
 }
+// ---------- Cuaderno: contenido inicial (se carga una sola vez) ----------
+const CU_SEED_CARPETAS = [
+  { id: 'pendientes_gen', nombre: 'General', icono: '📌', claves: '' },
+  { id: 'malezas', nombre: 'Malezas y herbicidas', icono: '🌿', claves: 'maleza, herbicida, glifosato, glifos, surfactante, coadyuvante, penetrante, mojante, residual, pre emergente, preemergente, post emergente, paraquat, simazina, diuron, terbutilazina, flumioxazina, oxifluorfen, pendimetalin, indaziflam, alion, valor 50, katana, tango, spectro, rango, credit, roundup, ballica, coniza, malva, ortiga, correhuela, chufa, maicillo, pila pila, epilobium, amor seco, yerba del te, persistencia, dash, li 700, sulfato de amonio, napo, granite' },
+  { id: 'cerezos', nombre: 'Cerezos', icono: '🍒', claves: 'cerezo, cereza, santina, regina, skeena, eskeena, lapins, kordia, pajizo, dardo, ramilla, despunte, maxma, colt, gisela, plateado, chupon, eje, dormancia, calibre, poda de cerezo' },
+  { id: 'uva', nombre: 'Uva de mesa y techos', icono: '🍇', claves: 'vid, uva, parron, crimson, thompson, carmenere, cotton candy, cottoncandy, sweet globe, racimo, anillado, giberelico, raleo, cuaja, pinta, escobajo, cancrosis, botryosphaeria, techo, plastico, polietileno, malla, uv, aditivo difuso, enverado' },
+  { id: 'riego', nombre: 'Riego y fertirriego', icono: '💧', claves: 'riego, retrolavado, filtro, diferencia de presion, bar, gotero, emisor, caudal, fertirriego, fertilizacion, inyeccion, estanque, sector de riego, valvula, bomba, tensiometro, evapotranspiracion, etc' },
+  { id: 'suelos', nombre: 'Suelos y preparación', icono: '🚜', claves: 'suelo, calicata, franco, arenoso, arcilla, limo, horizonte, napa, freatico, drenaje, dren, rajar, subsolado, bulldozer, d6, d8, pie de arado, compactacion, densidad aparente, piezometro, camellon, sedimento, agua de canal, arrayanes, estrata, capilar, moteado, preparacion de suelo' },
+  { id: 'lecheria', nombre: 'Lechería y ganado', icono: '🐄', claves: 'vaca, vaquilla, ternero, ternera, leche, lechera, ordena, sala, calostro, parto, preparto, post parto, secado, mastitis, cojera, pesuna, pediluvio, hipocalcemia, hipomagnesemia, cetosis, metritis, meteorismo, rumen, ruminal, bolo, forraje, forrajeo, materia seca, potrero, pastoreo, inseminacion, arete, celulas somaticas, pabco, dipping, pezon, manuka, rebano, lecheria, ganado, bovino' },
+  { id: 'arboles', nombre: 'Árboles y paisajismo', icono: '🌳', claves: 'arbol, ornamental, jardin, paisajismo, rododendro, camelia, magnolia, tineo, bugambilia, buganvilia, taxodium, cipres calvo, alerce, conifera, arbusto, seto, cerco vivo' },
+];
+
+const CU_SEED_NOTAS = [
+// ======================= ÁRBOLES =======================
+{ carpeta: 'arboles', titulo: 'Árboles que quiero tener', texto:
+`## Ornamentales
+- Rododendro
+- Camelia
+- Magnolia
+- Tineo (nativo, *Weinmannia trichosperma*)
+- Bugambilias
+- Taxodium distichum (ciprés calvo)
+
+## Coníferas que botan la hoja (caducas)
+- Ciprés calvo (*Taxodium distichum*)
+- Alerce europeo (*Larix decidua*)
+
+> 💡 Rododendro, camelia y magnolia prefieren suelo ácido, rico en materia orgánica y con buen drenaje. El ciprés calvo tolera muy bien suelos con agua (bordes de tranque o zonas con napa alta).` },
+
+// ======================= LECHERÍA =======================
+{ carpeta: 'lecheria', titulo: 'Visita Manuka · Hacienda Coihueco (datos generales)', texto:
+`## La empresa
+- Hacienda Coihueco (Manuka): **43 salas** (próximamente 45) en **20.000 ha**.
+- Carga: **3,5 vacas/ha**.
+- Rentabilidad: de **$800.000 a $2.000.000 por ha** según la sala.
+- Sala más antigua construida en 2008 (era de 12 unidades); la más nueva en 2016.
+- Calcular costos por sala para verificar precios.
+- 31 de mayo paran las salas por secado.
+- En un pool aparte está la pre-crianza, crianza y terneros. Entregan las vaquillas ya inseminadas.
+
+## Sala San Luis
+- 850 vacas; entran a ordeña 33 recién paridas (para sacar calostro).
+- 150 en preparto.
+- ~10 terneros en alimentación.
+- 5 campos de remolacha y coles.
+- 11 ha menos de cultivos esta temporada → complementar con forrajeo.
+
+## Personal
+- Joaquín Lillo — administrador
+- Marcos Maldonado — jefe
+- Luis — jefe de sala
+- Cristian — 1 año trabajando
+- Alejandro — 3 días
+- Ricardo — 30 años en la empresa (desde los 19)
+- Yona — 1 año trabajando
+- Cristian (2) — trabaja de noche, de 3 a 12 am
+- Casa de huéspedes en el campo.
+
+## Pegas (trabajos)
+- Temporeros, parteros (día/noche, comunicándose entre turnos), lecheros.
+- Pegas definidas y **rotativas cada 6 días**.
+- Buen trato para que aprendan y haya buena competencia.` },
+
+{ carpeta: 'lecheria', titulo: 'Manejo del rebaño, lotes y potreros', texto:
+`## Identificación (marcas)
+- Preñadas: arete J2 + arete verde de la mosca.
+- Paridas: marca verde en la ubre → sacar calostro.
+- Mastitis: cruz roja.
+- Con antibiótico: plástico en las patas y rojo en el lomo.
+- Cruz en el centro de la vaca = moverla.
+- Arete con número en la **oreja izquierda**; anillo mosca en la **oreja derecha**.
+- Bastonear cada semana para identificar.
+- La pintura dura poco en esta época.
+
+## Separación de lotes
+- Potreros 19 al 23: vacas en preparto.
+- Vaquillas y vacas antes del preparto van a cultivos; separar preparto y enfermas.
+- Separar lecheras y, de estas, las post parto: dar 2 kg de forraje. Marcar y separar las con antibiótico, mastitis y cojas (para sanar).
+- Preparto: kiwis separadas de americanas por competencia.
+- Vaquillas preñan más y aumentan producción → mantenerlas contentas, separadas de vacas viejas, para que post parto se recuperen rápido.
+- Vacas viejas flacas se dejan con vaquillas para amansarlas, igualar competencia y recuperar peso.
+- Según tamaño de ubre y fecha de inseminación: ubre llena y de junio-julio → a preparto. Agosto se junta con octubre para apurar octubre (inducción de parto) y tener ojo a las de agosto. Septiembre se deja normal.
+
+## Cambios de comida
+- Transición a comida nueva sin variarla mucho: **8 días**.
+- Identificar preñadas y enfermas; dar solo anillos vacíos.
+- 6 bolos a las de remolacha para la transición por nueva distribución.
+- Sal sobre los anillos de bolos: 1 saco de 40 kg para 4–6 bolos.
+
+## Otros
+- Cortar el pelo de la cola para mantener limpieza.
+- Pediluvio 3 veces por semana para pezuñas.
+- Época de más partos = más producción y más muertes.
+- Lunes de la segunda semana comienza la recolección de terneros.` },
+
+{ carpeta: 'lecheria', titulo: 'Parto, calostro y terneros', texto:
+`## Partero
+- En un turno revisa las vacas **3 veces** y procura que paran en buen suelo, para que se recuperen y no compitan.
+- Después del parto debe levantar todas las vacas caídas para tratar las con hipocalcemia (sobre todo vacas viejas).
+
+## Ternero recién nacido
+- Esperar que se pare, luego llevarlo a la ternerera: desinfectar ombligo (yodo), calostro y areteo (solo si está sano).
+- Calostro **solo tibio**, nunca helado (si no, produce diarrea).
+- Calostro de primera ordeña a los terneros nuevos; el de segunda para el resto.
+- La parida da calostro ~4 días (si es vaquilla, más o menos lo mismo).
+
+## Leche amarilla
+- Es calostro / leche de transición. Espera antes de mandarla a planta: vacas viejas 2 días, vaquillas 4 días.
+
+## Secado
+- ~1 mes sin producir leche: se pone un pomo intramamario (igual que en tratamiento de mastitis, p. ej. Cobactan) que elimina las bacterias. Prepara a la vaca para parir y producir buena leche; se para la ordeña.
+
+## Inducción de partos (octubre)
+- Se hace con corticoides, que reemplazan al cortisol (la señal hormonal que inicia el parto).
+
+> 💡 **Complemento:** el efecto de los corticoides para inducir parto suele verse en pocos días, no en un mes; confirmar el protocolo con el veterinario.
+
+## Preguntas que me quedaron (con respuesta)
+- **¿Por qué marcar la fecha de parto?** → Para saber los días en leche de cada vaca, programar el secado antes del próximo parto, decidir cuándo volver a inseminar (periodo de espera post parto) y medir el intervalo entre partos.
+- **¿Qué se hace con la leche amarilla?** → Es calostro: no se entrega a planta; se usa para alimentar terneros hasta que la leche se normaliza.
+- **¿Leche en los pulmones produce neumonía?** → Sí. Si el ternero aspira leche o calostro (mamadera mal dada o sonda mal puesta) se produce neumonía por aspiración.` },
+
+{ carpeta: 'lecheria', titulo: 'Sanidad: enfermedades y causas de muerte', texto:
+`> 💡 Hipocalcemia, mastitis, cojera, obstrucción y meteorismo son **causas imperdonables de muerte** (todas prevenibles con manejo).
+
+## Metabólicas
+- **Hipocalcemia (fiebre de leche):** tras el parto la vaca pierde calcio → camina "borracha" y luego cae. Más común en vacas viejas.
+- **Hipomagnesemia (tetania):** caminata tiesa, temperatura alta, movimientos bruscos, tiritones, rechina los dientes, luego cae.
+  - La aplicación de purines sube mucho el potasio y falta magnesio → no llevar la preparto a esos potreros.
+- **Cetosis:** movilización de grasa en vacas muy gordas. Se nota olor a acetona (cetonas) en el aliento.
+- **Meteorismo:** Rumisol (detergente) rompe las burbujas y ayuda a la degradación; se puede aplicar al agua.
+  - Bebederos con dosificador de nutrientes: "la solución para todo", principalmente meteorismo.
+- **Compactación ruminal:** exceso de bolos (mucho sólido) o falta de agua.
+
+## Infecciosas
+- **Mastitis:** cruz roja; tratamiento intramamario.
+- **Metritis:** infección del útero con malos olores; ligada a mala nutrición y a retención de placenta.
+- **Leptospirosis:** principal enfermedad; transmitida por orina de ratones; produce abortos (igual que los hongos).
+- **Salmonelosis:** transmitida por palomas.
+- **Pericarditis traumática:** un alambre ingerido llega al corazón y lo perfora → muerte.
+
+## Pezuñas y pezones
+- Pediluvio con **formalina** (endurece pezuñas) o **cobre 3%** (vaca y hongos).
+- Dipping: solución para limpiar y desinfectar pezones (dilución según etiqueta del producto).
+- Células somáticas: ideal **bajo 80.000**.
+- Yodo para desinfectar.
+
+## Normativa
+- **PABCO** = Planteles Animales Bajo Certificación Oficial (SAG). Restringe ciertos productos (p. ej. algunos pediluvios).
+
+## Preguntas que me quedaron (con respuesta)
+- **Metritis ¿produce la retención de placenta?** → Es al revés: la placenta retenida (y la mala nutrición) predisponen a la metritis.
+- **Cetosis: ¿cetonas por la respiración?** → Sí, el aliento (y a veces la leche) huele a acetona.` },
+
+{ carpeta: 'lecheria', titulo: 'Pastoreo, materia seca y nutrición', texto:
+`## Materia seca (MS)
+- Hay que calcularla y, según la línea, determinar el forrajeo (estamos bajos → seguir forrajeando).
+- En primavera aumenta la MS (tamaño del pasto).
+- **Preparto:** entrar con 3.500 kg MS/ha y salir en 1.100 — más fibra = calcio bien regulado.
+- **Lecheras:** de 2.500 a 1.500 kg MS/ha.
+- Al terminar los cultivos se traen las vacas, según estén en preparto o según nivel de MS.
+
+## Sales
+- Óxido de magnesio + sulfato de cobre: ayudan a la retención de nutrientes para su engorda.
+
+## Producción baja
+- No bajar tanto la temperatura de la leche (4–5 °C) para no perder calidad ni dar alcalinidad (leche no recibida).
+
+## Pendiente de averiguar
+- ¿Qué % de cultivos en la dieta y cuáles? (anoté 70% para evitar compactación — confirmar).
+- ¿Cuánto pasto para las vacas en calostro?` },
+
+{ carpeta: 'lecheria', titulo: 'Manuka: quejas y temas del personal de sala', texto:
+`- Queja: no jugar con su hija.` },
+
+// ======================= MALEZAS =======================
+{ carpeta: 'malezas', titulo: 'Coadyuvantes: surfactante, penetrante y sulfato de amonio', texto:
+`## Cuál usar
+- **Surfactante** → para maleza tricomada (con pelos): rompe la gota.
+- **Penetrante** → para glifosato en malvas o malezas cerosas (pila pila, pelo de caballo, chufa, falsa frutilla, etc.): LI 700 / Dash.
+
+## Cuándo aplicar un adyuvante
+- Malezas difíciles de mojar (hojas cerosas: chufa, quinguilla, platero, correhuela, malva, ortiga).
+- Malezas con polvo.
+- Mojamiento sobre 150 L/ha.
+- Riesgo de lavado por lluvia o riego.
+
+## Dosis de referencia
+- Dash 150–250 cc / 100 L
+- LI 700 125–200 cc / 100 L
+
+## Sulfato de amonio (potenciador de glifosato)
+- Dosis **1%** de sulfato de amonio soluble.
+- El sulfato atrapa Ca²⁺ y Mg²⁺ del agua dura (que inactivan al glifosato).
+- El amonio forma glifosato-NH₄, que penetra mejor.
+- Mejora control en malezas tolerantes y estresadas.
+
+> 💡 Gota de **menos de 200 micrones** para malezas cerosas; presión de bomba de 2–3 bar para evitar deriva.` },
+
+{ carpeta: 'malezas', titulo: 'Glifosato: dosis, agua y equivalencias', texto:
+`## Reglas de campo
+- Controla maleza **hasta 30 cm** (se mueve máximo ~45 cm dentro de la planta, para que llegue a la raíz).
+- Ballica: hasta **segundo macollo o 15 cm**; si no, no llega al macollo.
+- No usar glifosato solo: mezclar con un producto para hoja ancha (coniza, malva, ortiga, correhuela).
+- Malezas que han perdido sensibilidad: malva, ortiga, pichoga, senecio, verdolaga, crucíferas, pila pila, epilobium → glifosato + **500 cc/ha de oxifluorfen** (Tango 24 EC).
+
+## Calidad del agua
+- Bajar el pH a **≤ 5** (óptimo 3–4). Con pH ≥ 7 baja la actividad y se bloquea el surfactante del producto.
+- Agua turbia de canal o acequia: los coloides inactivan el glifosato.
+- Volumen: **no más de 200 L/ha**. Es sistémico (no necesita cubrir todo) y funciona por concentración: menos agua = más concentración y menos cationes/coloides.
+
+## Factores que afectan su efecto
+- Estado de desarrollo de la maleza, dosis, calidad de agua (dureza, coloides, pH), volumen, clima (estrés hídrico, humedad, temperatura de suelo) y calidad del herbicida.
+
+## Equivalencia por ácido
+Lo que mata es el **equivalente ácido (g e.a./L)**, no la "concentración" de la etiqueta.
+
+| Producto | Sal | g e.a./L o kg | Dosis equivalente a 5 L de Rango 480 | US$/ha ref. |
+| Rango 480 SL | Isopropilamina | 356 | 5,0 L | 21,5 |
+| Rango 75 WG | Monoamónica | 680 | 2,6 kg | 18,3 |
+| Rango Full | Potásica | 540 | 3,3 L | 18,1 |
+| Credit Full | Isoprop. + potásica | 540 | 3,3 L | — |
+| Roundup FG | Monoamónica | 720 | 2,5 kg | — |
+| Touchdown IQ | Potásica | 506 | 3,5 L | — |
+| Roundup Platinum / Panzer Gold | Potásica / Dimetilamina | 480 | 3,7 L | — |
+
+[[calc-glifosato]]
+
+> 💡 Precios referenciales de la planilla (US$/L: Rango 480 4,3 · Rango 75 7,0 · Rango Full 5,5). Las sales potásicas se absorben más rápido (menos de 1 hora).` },
+
+{ carpeta: 'malezas', titulo: 'Herbicidas residuales: persistencia y materia orgánica', texto:
+`## Idea base
+- Objetivo: **bajar la presión de malezas** que nacen de semilla. No controlan perennes de primavera (esas desde octubre-noviembre con otra estrategia).
+- Necesitan humedad para incorporarse y activarse. Plazo máximo para incorporar: **oxifluorfen 30 días, pendimetalina 15 días**.
+- Se degradan principalmente por acción microbiana.
+
+## Dosis según materia orgánica
+- MO 2% → dosis **mínima** de etiqueta (poca retención en coloides; si no, fitotoxicidad).
+- MO 4% → dosis **máxima** (más retención en coloides; permite más persistencia).
+
+## Persistencia (de mayor a menor)
+- Alion (indaziflam): ~5 meses, cubre cerezos. No controla zanahoria silvestre ni epilobium/coniza.
+- Valor (flumioxazina)
+- Katana
+- Diurón – terbutilazina (la terbutilazina controla zanahoria).
+
+## Espectro (gramíneas / hoja ancha)
+| Herbicida | Gramíneas | Hoja ancha | Movilidad en suelo | Etiqueta plantación nueva |
+| Pendimetalina | +++ | + | Inmóvil | Sí |
+| Oxifluorfen | + | +++ | Inmóvil | Sí |
+| Indaziflam | ++ | +++ | Baja | No |
+| Flumioxazina | + | +++ | Baja | No |
+| Flazasulfuron | ++ | +++ | Muy alta | No |
+| Simazina | — | — | Alta | No |
+
+## Comparaciones
+- Napo: fotosensible (se degrada con la luz) vs **simazina**: más barata, misma persistencia.
+- Granite (penoxsulam): no registrado. No para ballica; fuerte en hoja ancha.
+- Paraquat: fin de importación y de venta (2024).
+
+## Mezcla Spectro + Tango (pendimetalina + oxifluorfen)
+| Situación | Spectro (L/ha) | Tango (L/ha) |
+| Alta presión de gramíneas (estándar) | 4 | 2 |
+| Menor presión de gramíneas | 3 | 2 |
+| Menos gramíneas, hoja ancha compleja (epilobium, coniza) | 3 | 3 |
+| Alta presión de todo, larga persistencia | 3 | 4 |
+
+> 💡 El índice de impacto ambiental de cada pesticida es el **EIQ** (Environmental Impact Quotient, Cornell University). Anoté que el valor de Burgos es mejor que el de azufre o cobre.` },
+
+{ carpeta: 'malezas', titulo: 'Estrategia de control por temporada', texto:
+`> 💡 Depende del tipo de maleza que tengas y del tiempo de persistencia que quieras cubrir. La meta es **cubrir hasta cosecha**.
+
+## Esquema
+1. Un residual genérico de periodo corto que cubra hasta agosto y se vaya con las lluvias.
+2. Luego uno potente de 3–4 meses para cubrir hasta cosecha.
+
+## Programa tentativo (Anasac)
+- **Mayo (limpieza, fin de caída de hojas):** Rango 480 + Tango 24 EC (0,5–1 L/ha) o MCPA (1 L/ha).
+- **Invierno (mayo-julio):** Spectro 33 E (4 L) + Tango 24 EC (2–4 L/ha) + Rango 480 si hay malezas emergidas.
+- **Primavera-verano (octubre-noviembre):**
+  - Rango 480 + Tango (0,5 L): malezas tolerantes a glifosato.
+  - Rango 480 + Aquiles 24 EC (0,6 L/ha) + Winspray 0,25%: malezas + ballica resistente.
+  - Aquiles 24 EC (1–1,2 L/ha) + Winspray 0,25%: ballica resistente sobre dos hojas.
+  - Kazaro 276 SL (1,5–2 L): ballica resistente hasta que macolla (1–2 hojas).
+
+## Programa Alci (por 100 L de agua, mojamiento 200 L/ha)
+- **Plantaciones nuevas (con protector de tronco):** Valor 50 WP 50 g + Credit Full 1,5 L + Dash 250 cc (o LI 700 100 cc).
+- **Plantas sobre 3 años con coniza, ballica y hoja ancha:** Nuzol Plus 1,5 L + Credit Full 1,5 L + Dash 250 cc. En receso invernal: U-46 750 cc + Credit Full 1,5 L + Dash.
+- **Maicillo y chufa:** Credit Full 4 L + Dash 250 cc. Chufa con menos de 10 hojas verdaderas; repetir a los 15–20 días.
+
+## Orden de mezcla en el estanque
+1. Agua → 2. Regulador de pH → 3. EG → 4. Bolsa hidrosoluble (WSB) → 5. SG → 6. WG → 7. WP → 8. SC/Flow → 9. EC/EW/ME → 10. SL → 11. Mojantes/surfactantes.` },
+
+{ carpeta: 'malezas', titulo: 'Identificación de malezas clave', texto:
+`## Parecidas: amor seco vs yerba del té
+- **Amor seco:** centro amarillo, pétalo blanco. **Anual**.
+- **Yerba del té:** centro blanco, flor amarilla. **Perenne**.
+
+## Coniza (*Conyza bonariensis*)
+- Anual de hoja ancha, 1–1,5 m, **50.000 semillas por planta**, se dispersa con el viento.
+- Resistente a glifosato. Controlar en **roseta** (antes de emitir el tallo), mojando bien desde la base. Evitar que florezca.
+- Las siegas no la controlan (la roseta queda pegada al suelo).
+
+## Ballica "doble R"
+- Biotipo resistente a glifosato y cletodima. Controlar lo más chica posible (menos mojamiento, más barato).
+- Nuzol Plus + glifosato la controla muy bien en ensayo.
+
+## Maicillo (*Sorghum halepense*)
+- Perenne, rizomas vigorosos; florece en verano. Se propaga por semilla y rizoma (la semilla resiste el paso por el ganado).
+
+> 💡 Una maleza puede aumentar el consumo de agua y fertilizante en 20–30% y es hospedera de trips, chanchitos y pulgones.` },
+
+// ======================= CEREZOS =======================
+{ carpeta: 'cerezos', titulo: 'Pajizo, ramillas y calibre', texto:
+`- Pajizo de **16 mm** da buen calibre.
+- **Santina:** el despunte invernal es clave para tener ramillas (fruta con calibre). Si no, puro dardo.
+- **Mala señal en el pajizo:** brote detenido, o ramilla de la temporada con más de 40 cm.` },
+
+{ carpeta: 'cerezos', titulo: 'Recomendaciones visita MyV (16/10)', texto:
+`## Manejo
+- Patrones **Maxma** necesitan la mitad de agua que un **Colt**.
+- **Etileno para dormancia:** retrasa floración, disminuye flor la temporada siguiente y resiente mucho a las plantas débiles.
+- **Calcio** solo con puntas blancas de raíz; con raíces aún dormidas no se aprovecha.
+- **Pellizco de chupones** en plantas en eje para frenar y abrir el chupón (más barato que amarrar para posicionar).
+
+## Plantas enfermas
+- **Análisis de planta sana y planta enferma:** para ver si la sana tiene salida o morirá en un par de temporadas, y qué está enfermando la plantación antes de que entren todas las pudriciones.
+- **Conteo de planta sana vs enferma:** porcentaje y distribución del problema. ¿Replantar lo enfermo o replantación completa?
+  - Regina / Skeena: no creo que se pague.
+  - Santina: se puede pelear si el análisis de la planta sana no muestra enfermedad.
+- Si se mantiene la plantación: marcar plantas enfermas para eliminación o cuadrilla de poda aparte (según qué esté atacando).
+- Aplicar un promotor de defensa de la planta antes que una aplicación para plateado.
+
+> 💡 El análisis es necesario porque no se ve qué tiene la planta enferma (salvo algunas con plateado evidente).` },
+
+// ======================= UVA =======================
+{ carpeta: 'uva', titulo: 'Salida a terreno: vid bajo plástico', texto:
+`## Anillado según objetivo y variedad
+- Pinta → Crimson
+- Cuaja → Carmenere
+- Calibre → Thompson
+
+## Variedades
+- Thompson, Seidbull (?).
+- Plantarán nuevas variedades, como **Cotton Candy**.
+- Creasy (?) la plantarán el próximo año: les preocupa el escobajo. Gran rendimiento, menos necesidad de giberélico, menor raleo de racimo.
+
+## Cancrosis de la madera
+- Síntomas: hoja de malvón, entrenudo corto, hoja corrugada, mancha necrótica en brote; la hoja se redondea y acuchara.
+- Sin cura. Típica en Crimson. Causada por 4–5 hongos (Botryosphaeria).
+
+## Manejo
+- Cosecha nocturna. Anotan la producción por planta de la temporada pasada.
+- Pintan las plantas débiles para trabajarlas distinto.
+- Regulación de carga pintando los racimos que se quedan. Se botan racimos de brotes pencas.
+
+## Plástico (amarillo, por liquen)
+- No esperan problemas de color.
+- Adelanta brotación y agranda; mejora raleo químico por competencia de brote; mejora fertilidad (diferenciación) de la próxima temporada.
+- Se retira post cuaja: no da mejores propiedades, pueden aumentar hongos y ablandamiento de fruta. Se vuelve a poner precosecha para evitar lluvias.
+- Las diferencias con plástico se dan sobre todo a inicio de primavera. La HR es menor por mayor temperatura y ventilación.
+- Difícil ajustar el plástico al patrón de plantación (ej. pivotes: comprar un año antes porque vienen húmedos).
+
+## Quiebre de primavera
+- Hojas abarquilladas (lóbulos se enroscan) y clorosis intervenal (falsa deficiencia de fósforo).` },
+
+{ carpeta: 'uva', titulo: 'Techos plásticos: aditivos y propiedades', texto:
+`- **Polietileno de baja densidad:** propiedades térmicas, de radiación, difusión y otras específicas.
+- **UV:** determina color (Thompson no lo necesita) y la visión de polinizadores (no necesario en uva).
+- **HAL:** molécula sintética transparente, deja pasar UV.
+- **Níquel:** no deja pasar UV; resiste azufre y otros pesticidas.
+- **Aditivo difuso:** difunde la luz, evita golpe de sol, aumenta aprovechamiento por capa.
+- **Temperados:** juegan con la variabilidad térmica (cambio de color, inducción, otros).
+- **Malla con fotoselección:** modifica la luz incidente para toma de color y baja el golpe de luz.` },
+
+// ======================= RIEGO =======================
+{ carpeta: 'riego', titulo: 'Retrolavados de filtros', texto:
+`- **Priorizar el tiempo.** La diferencia de presión solo como soporte.
+- Diferencia de presión **no mayor a 0,5 bar**.
+- Calcular el tiempo de retrolavado según el tiempo que tarda en llegar a **0,4 bar** de diferencia.
+- Dejar programado ese tiempo, y **0,5 bar como emergencia**.` },
+
+{ carpeta: 'riego', titulo: 'Fertilización con un estanque por zonas', texto:
+`- Un estanque con altura de llenado conocida.
+- Dividirlo en el número de zonas, con inyección autónoma según la altura por zona.` },
+
+// ======================= SUELOS =======================
+{ carpeta: 'suelos', titulo: 'Antonio Lobato (ALCI) · Los Arrayanes: preparación de suelo', texto:
+`## Diagnóstico
+- Excelente estructura para agricultura. Suelo muy parejo, **franco arenoso, 3 horizontes** (franco → franco arenoso grano liviano → franco arenoso grano medio). Suelo agrícola ideal.
+- Con franco arenoso el agua se distribuye fácilmente desde el canal y los cerros.
+- **Problema:** hoy es imposible prepararlo. Los primeros 50 cm (capa arable) muy secos generarán bloques; más abajo sí es preparable.
+- Suelo de resistencia media.
+
+## Plan
+1. **Rajar ahora** para eliminar el nivel freático. Solo dren abierto de 3–4 m de profundidad (1 m más que el canal). Evitar el dren espina de pescado de 3 mm: no es necesario si el agua viene de un punto específico (un canal revestido ya le quitaría utilidad al dren).
+2. Confirmar que el agua viene solo del canal: **calicata cada 10 m** desde el canal hasta no ver su influencia. Rajar el dren abierto y repetir para confirmar.
+3. Luego chimeneas con **D6 de 3 patas** para drenar y secar antes de preparar → **primavera 2026**, para dejar el pie de arado listo y mullido.
+4. **D8 con 3 patas en diciembre–enero (2026/27)** para terminar de mullir el suelo completo.
+5. Para vetas de arena: "avión" en segunda vuelta que mezcle (≈4 h/ha). Cerrar en agosto/septiembre.
+
+## Seguimiento
+- Marcar lluvias en la tabla de piezómetros.
+- Marcar fechas con y sin agua de canal.
+- Corroborar influencias de aguas.
+
+## Calicatas
+- **C1:** agua capilar hasta 70 cm; presente a 0,9–1 m.
+- **C2:** agua capilar hasta la superficie (40 cm); solo el pie de arado evita que llegue arriba. Agua de canal.
+- **C3:** igual, pero agua del decantador. Calcopirita (brillos). Compactación en forma de hojas. Agua capilar a 50 cm. Veta de arena de 20 cm no complica.
+- **C4:** "mismo suelo con otro peinado". Veta de arena de 40 cm. Con la veta el agua queda ahí (60 cm); sin ella llega a la capa arable (30 cm). La alfalfa no está aprovechando esa agua.
+- **C5 (entre drenes):** seca, con estratas definidas → diferencia de crecimiento de alfalfa. La limitante son las estratas no trabajadas. Moteados = hubo agua en algún momento hasta el pie de arado. Agua capilar a 1,2 m; freática a 2 m.
+- **C6:** suelo ideal. Sin agua visible, lejos de quebradas y canal. Evitar problema de camellón. 3 pasadas de bulldozer con aviones para mezclar (la 1ª de secado); primavera D6 y rajar para secar; luego 2 de D8.
+
+## Alfalfa y bulldozer
+- La alfalfa nunca pasó por pie de arado: debería estar hermosa con esa agua en profundidad, pero no la aprovecha.
+- 60 fardos/corte en alfalfa complicada vs 120 en alfalfa buena → **$210.000 de diferencia por corte**.
+- En 6 cortes (1 año) se paga un bulldozer liviano (~$1,2 millones/ha).
+
+## Otros cultivos
+- Cítricos: agua a 1 m, capilaridad la deja a 50 cm → camellón de 50 cm y se salvan sin problemas.
+- Nogales: no.` },
+
+{ carpeta: 'suelos', titulo: 'Arena, densidad y sedimentos (datos de referencia)', texto:
+`## Identificar el tipo de arena
+- Tomar suelo y frotar fuerte: si la mano queda sucia y levanta polvo → grano liviano (fino).
+- Arena gruesa: ~90 granos por gramo.
+- Arena muy fina: ~728.000 granos por gramo.
+
+## Densidad
+- Densidad aparente del suelo: **1,2** (g/cm³ = 1.200 kg/m³). Anoté también 1.100 kg/m² — revisar.
+
+## Agua del Mapocho
+- 1,2 g de sedimento por litro de agua.
+
+> 💡 **Revisar cifra:** 1,2 g/L equivale a **1,2 kg de sedimento por m³ de agua** (1,2 t por cada 1.000 m³), no 12 t/m³.` },
+];
+
+const CU_SEED_PENDIENTES = [
+  { carpeta: 'suelos', titulo: 'Los Arrayanes: pasar D8 con 3 patas (dic 2026 – ene 2027)', limite: '2027-01-31' },
+  { carpeta: 'suelos', titulo: 'Los Arrayanes: registrar lluvias en la tabla de piezómetros', limite: '' },
+  { carpeta: 'suelos', titulo: 'Los Arrayanes: anotar fechas con y sin agua de canal', limite: '' },
+  { carpeta: 'cerezos', titulo: 'Cerezos enfermos: análisis planta sana vs enferma y conteo', limite: '' },
+];
+// ---------- Cuaderno v2: biblioteca técnica (notas "por leer") ----------
+const CU_SEED_V2_CARPETAS = [
+  { id: 'nutricion', nombre: 'Nutrición y fertilización', icono: '🧪', claves: 'nutricion, nutriente, fertilizante, nitrogeno, fosforo, potasio, calcio, magnesio, boro, zinc, cinc, manganeso, hierro, foliar, analisis foliar, dris, extraccion, demanda, urea, nitrato, sulfato de potasio, muriato, inhibidor, dmpp, fertirriego, conductividad, agua de riego, bicarbonato, sodio, cloruro, ppm, cmol, antagonismo, deficiencia' },
+  { id: 'pomaceas', nombre: 'Pomáceas y ciruelos', icono: '🍎', claves: 'manzano, manzana, peral, pera, pomacea, ciruelo, ciruela, d agen, dagen, bitter pit, cork spot, gala, fuji, granny, packham, winter nellis, bosc, densidad de plantacion, astr, pulgon lanigero' },
+];
+const CU_SEED_V2_NOTAS = [
+// ======================= CEREZOS (Guía técnica Pino / Ortega) =======================
+{ carpeta: 'cerezos', titulo: 'Cerezo · Mercado y elección de variedades', texto:
+`> Fuente: Guía Técnica para la Producción de Cerezos (C. Pino), Clase 1.
+
+## Situación del negocio
+- Chile tiene ~77.800 ha (ODEPA 2025), proyectadas a ~82.900 ha. Techo teórico ~160 millones de cajas vs ~85 millones que era "buen negocio".
+- 91% del volumen va al Lejano Oriente; de eso ~87% es China. Maule (46%) y O'Higgins (35%) concentran más del 80%.
+- Lectura del experto: sobreoferta por 3–4 temporadas más (opinión, no dato).
+
+## Cómo decidir
+- **Evaluar rentabilidad por cuartel** de los últimos 2–3 años, no por campo: las variedades buenas subsidian a las malas.
+- Si un cuartel da pérdida sostenida, actuar rápido (costo hundido: lo invertido no justifica mantenerlo).
+- Meta de mercado: **60% o más de la fruta en 2J o superior**. Kilos sin calibre no pagan: a veces conviene bajar kilos.
+- Ventana ultra temprana (semana 42–43, ~15 oct) es la mejor pagada, pero exige tecnología de frío/calor y control de heladas.
+
+## Variedades
+- **Lapins** (n.º 1): muy dardífera, menos frío que Santina, más estable. Mala ecuación si se cosecha tarde (sem. 51) con bajo calibre.
+- **Santina** (n.º 2): la que más sufre cuando falla la calidad del frío.
+- **Regina** (n.º 3): necesita mínimo **12–14 t/ha con 2J o más**. Sensible a patrón enanizante y a suelo arcilloso saturado.
+- Bicolores en alza (Royal Reinier, Reinier, Tip Top, Cherry Glow) y negras tempranas de nicho (Black Pearl, Black Rock): mejor relación técnico-comercial hoy, pero con manejo intensivo.
+- Royal Reinier: no autofértil; polinización comprobada con Glen Red y Lapins. Riesgo de sobrecuaja en patrones vigorosos → desyeme/raleo.
+- Desconfiar de variedades nuevas "de bajo frío" sin historial productivo en la zona.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Frío, calor, cuaja y heladas', texto:
+`> Fuentes: Guía Técnica (Clases 2, 3 y 8) y R. Ferreyra, INIA (riego para heladas).
+
+## Frío (modelo Dinámico)
+- **El frío define el potencial; el calor de primavera define la cuaja y la precocidad.**
+- Leer temperaturas del modelo Dinámico **desde el 1 de enero**, no desde el 1 de mayo (si no, se subestiman 4–6 porciones).
+- Rango óptimo de acumulación 6–12 °C (máximo 6–8 °C). Sobre ~13 °C hay desvernalización; sobre ~16 °C se revierte activamente.
+- **Tasa de acumulación** (seguir semanal): ≤0,5 porciones/día = año malo; ≥0,6 = normal; cerca de 1 = excelente.
+- Ejemplo de una temporada: Colchagua/El Huique/Pichidegua 0,54; Molina 0,56; costa (Mostazal/Rancagua/Melipilla) ~0,44; Chimbarongo zona fría con más porciones.
+- Importa la **calidad del frío**: mesetas de calor bajan la reserva de almidón de la yema → pistilo y óvulo débiles → menos cuaja.
+
+## Requisito de frío por variedad (porciones, referencia práctica del experto)
+| Grupo | Variedades | Porciones |
+| Temprano | Pacific Red, Nimba, Glen Red, Black Pearl, Royal Reinier, Royal Down | ≤42 |
+| Medio | Lapins, Reinier | 45 |
+| Santina | Suvariana (≥47), Santina | 47–50 |
+| Tardío | Regina, Kordia, Areco, Bing | más de 60 |
+
+## Polinización y cuaja
+- Ventana térmica de polinización: **15–25 °C**. Sobre 25 °C cae la longevidad del óvulo.
+- Calor en floración acorta la ventana efectiva de polinización → menos cuaja.
+
+## Heladas
+- Estado más sensible: **fruto recién cuajado**: −1 °C por 30 min ≈ 10% de daño; −3 a −4 °C ≈ 90%.
+- Torres/hélices: encender a 1,5–2 °C; suben ~2 °C → insuficientes en heladas severas.
+- Agua sobre copa: **cada 1 mm/h aplicado controla ~1 °C bajo cero** (3–4 mm/h árboles de 2 m; 5 mm/h o más en árboles grandes).
+- Aspersión protege hasta −7 °C (≈40 m³/h/ha). Microaspersión hasta −4 °C (15–20 m³/h/ha).
+- La cianamida quita la protección natural de la yema: si después no llega calor, queda expuesta a helada sin ganar precocidad.
+
+## Casos con sensor de madera (Santina)
+- Año de mal frío (~50 porciones al 31 jul): 289 GD al 20 nov; recién a fin de noviembre llegó a ~360 GD.
+- Año de buen frío (62 porciones): ~350 GD al 20 nov → cosecha temprana.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Rompedores de dormancia por variedad y zona', texto:
+`> Fuente: Guía Técnica, Clase 3. Mojamiento de referencia ~1.000 L/ha; verificar cobertura con papel hidrosensible.
+
+## Antes de decidir, levantar 4 datos
+1. Requisito de frío de la variedad (porciones).
+2. Riesgo de helada de la zona (magnitud y frecuencia).
+3. Capacidad real de control de heladas.
+4. Historial de aplicación y producción del campo.
+
+## Estrategia por grupo (cianamida hidrogenada)
+| Grupo | Concentración | Aceite / adyuvante | Promotor | Nota |
+| Temprano (≤42 porc.) | 3% | Sin aceite; adyuvante 0,02% | No | — |
+| Temprano con alto riesgo de helada | 2% mínimo | Aceite 1% | Opcional | Sacrifica algo de precocidad |
+| Royal Down | **1,5% máximo** | Aceite mineral | Siempre (con nitrato de calcio 6%) | Fitotoxicidad a alta concentración |
+| Lapins / Reinier (45) | 3% (2% si hay riesgo) | Aceite si baja a 2% | No | Meta: cosecha antes de la 1ª semana de diciembre |
+| Santina (47–50) | 3% (2% si hay riesgo) | Aceite | No a 3%; opcional a 2% | Fecha tope: última semana de julio |
+| Lapins en zona fría/tardía | Sin % fijo | — | Nunca receta temprana | Lo más tarde que permita la yema |
+| Regina / Kordia / Areco (más de 60) | 1% | Aceite siempre | Siempre, 5–7 días después (hasta 12) | Objetivo: **sincronizar polinizantes**, no adelantar |
+
+## Reglas
+- **Con cianamida sobre 2–3% nunca agregar promotor de brotación** (quema yemas y puntas, sobre todo en huertos débiles y replantes).
+- Promotor (bioestimulante + nitrato de calcio 6%): ~30 días antes de apertura de yemas, o 5–7 días post cianamida en tardías; cobertura 100%; nunca solo.
+- No adelantar la cianamida por un pronóstico de lluvia si no se cumplieron las porciones (si el frente es frío, sigue acumulando).
+- No aplicar sobre yema ya hinchada por calor de junio-julio: la "mala cuaja" se culpa a polinización cuando fue quemadura.
+- Regina/Kordia/Areco: aplicar siempre, aunque la zona sea fría; sin cianamida se desincronizan los polinizantes y la cosecha sale dispareja.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Ecuación de poda, fertilidad de yemas y carga', texto:
+`> Fuentes: Guía Técnica (Clases 3 y 6) y protocolo de análisis de fertilidad de yemas (C. Tapia, Frutaid).
+
+## Conteo para la ecuación productiva
+- Contar centros frutales (**dardo y ramilla por separado**) en **20–30 plantas representativas** por cuartel. Si hay dos vigores distintos, contar por separado.
+- En huertos jóvenes o en transición, contar también los **dardos de 2 yemas** (patrones que dardifican lento).
+- El dato más incierto es el % de cuaja: **calcular la cuaja real cada temporada** con los kilos cosechados y usar ese historial el año siguiente.
+- Pesar fruta en el propio campo; no confiar solo en el peso promedio del packing.
+
+## Muestreo para análisis de fertilidad de yemas
+- Variedades dardíferas (Royal Dawn, Van, Bing, Lapins, Sweet Heart): **30 dardos + 10 ramillas** de un año (20–40 cm).
+- Variedades de dardo y ramilla (Santina, Kordia, Regina): **20 dardos + 20 ramillas** de un año (20–40 cm).
+- Distribuidos en toda la copa; muestra representativa del sector; enviar dentro de **24 horas**, rotulada (huerto, cuartel, variedad, patrón, comuna).
+- Resultado: yemas florales por centro frutal y primordios sanos/dañados → define intensidad de poda, desyeme o raleo.
+
+## Regulación de carga
+- La regulación temprana (poda, desyeme) siempre da mejor calidad que la tardía.
+- Raleo ideal antes del endurecimiento de carozo (casi nunca se logra a tiempo; en combinaciones con sobrecuaja recurrente, preferir **desyeme preventivo en invierno**).
+- En años de mal frío, evitar el desyeme (se pueden botar las yemas de mejor calidad), salvo para levantar vigor en huertos débiles.
+- No desarmar estructura permanente para bajar centros frutales; usar desyeme.
+- Relación hoja/fruto objetivo: **5,5 hojas por fruto** (mínimo 3), ~200 cm² de hoja por fruto.
+- Huerto débil con sobrecuaja: lo primero es **botar fruta**, no seguir aplicando productos.
+
+## Poda de verano
+- En dos tiempos: poda de luz justo después de cosecha; poda estructural en marzo-abril.
+- Huerto con pocos dardos y mucho chupón: poda suave en invierno y retirar chupones mal ubicados.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Programa fitosanitario y calidad de fruta', texto:
+`> Fuente: Guía Técnica, Clase 4.
+
+## Marco
+- La etiqueta SAG define lo obligatorio; cruzarla siempre con los **LMR del mercado de destino** y usar la carencia más restrictiva.
+- Regla **70% prevención / 30% reacción**, en ~10 etapas fenológicas.
+- Avisar a apicultores **48 h antes** de aplicar productos tóxicos para abejas.
+- Meta: fitosanitario + fertilización ≈ **20–25% del costo total** de producción. Separar aplicaciones fijas de variables y valorizar antes de la temporada.
+- No recortar productos fitosanitarios fijos para ahorrar.
+
+## Calendario base
+- **Cobre invernal** (oxicloruro, hidróxido, óxido cuproso, caldo bordelés): caída de hojas a yema hinchada; última en punta verde. Fitotóxico desde punta verde.
+- **Cobre pentahidratado**: desde punta verde cada 20–25 días; repetir tras helada de más de −1 °C.
+- **Aceite invernal**: cerca de ramillete (huevo de arañita roja hinchándose); no aplicar demasiado temprano.
+- **Escama de San José** (piriproxifen u otro): cerca de ramillete; adelantar si el otoño-invierno fue cálido (las ninfas migran antes).
+- **Antibiótico en flor**: solo curativo, si hay presión real de cáncer bacterial.
+- **Botritis**: desde inicio de floración, cada ~7 días según velocidad de floración.
+- **Alternaria**: caída de chaqueta (chaqueta pegada o manchada; primaveras frías/lluviosas).
+- **Polilla**: caída de chaqueta a pajizo, cada 12–14 días.
+- Herbicida residual: 1ª vuelta en otoño con lluvia; 2ª potente a fines de invierno hasta cosecha; rotar activos.
+
+## Calidad de fruta
+- **Cloruro de calcio foliar 0,6–0,8%** (formulado para foliar) a los **7 y 14 días después de plena flor**: es lo único que da firmeza real. Aplicaciones tardías solo ayudan contra partidura. Meta de firmeza premium sobre 250, idealmente 300.
+- **Ácido giberélico (GA3)**: 10–30 ppm por aplicación, **máximo 30 ppm por pasada**, entre endurecimiento de carozo y fruto pajizo. 1 ppm = 1 mg i.a./L. El exceso retrasa color, inhibe la inducción de dardos y genera jaspeado en destino.
+- **Prohexadiona cálcica** con brotes de ~5 cm en años de baja cuaja y exceso de vigor (efecto 15–20 días).
+- Desconfiar de hormonas "mejoradoras de cuaja" de alto costo sin datos duros ni curva de disipación (un ensayo de auxina en Santina mostró 32% vs 18% de retención, pero es dato de proveedor).
+
+## Bioinsumos con respaldo citado
+- Trichoderma atroviride + Bacillus subtilis en poda (otoño-invierno) contra hongos de madera y cáncer bacterial: 78,5% de recuperación de Trichoderma incluso tras helada de −4 °C (Molina, 2024).` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Fertilización por balance (precosecha y postcosecha)', texto:
+`> Fuente: Guía Técnica, Clases 5 y 10 (Pino) y Bloque II (Ortega). Programa **por cuartel**, con análisis real, sin recetas.
+
+## Lógica
+- El cerezo **florece antes de tener hoja**: toda la floración depende de las reservas de la postcosecha anterior.
+- El N es el único que se parcializa entre pre y postcosecha. P, K, Ca y Mg van 100% en precosecha (poco móviles).
+- N: Demanda − Suministro del suelo. Si el suministro cubre la demanda, **no aplicar N** y usar solo inhibidor de nitrificación.
+- P, K, Mg: si el suelo está bajo el nivel crítico → **construcción** (demanda completa); si está sobre → **mantención** (extracción = mitad de la demanda).
+
+## Factores de demanda
+| Elemento | Guía cerezo (Pino) | Revisado (Ortega) |
+| N | 6 kg/t | ~4 kg/t (la fruta extrae ~1,7) |
+| P₂O₅ | 2 kg/t | — |
+| K₂O | 8 kg/t | ~4 kg/t (la fruta extrae ~2,7) |
+| Mg | ~20% de la demanda de K | — |
+| Ca | 1 kg/t | la fruta extrae ~0,1 kg/t |
+
+## Parcialización del N
+- Variedades tempranas (cosecha oct-nov): **30% precosecha / 70% postcosecha**.
+- Media-tardías (cosecha dic-ene): **50% / 50%**.
+- Aplicar N **solo entre fin de flor y endurecimiento de carozo**, con inhibidor. Nunca en flor ni en la 3ª etapa del fruto.
+- Empezar la postcosecha temprano; **no esperar a marzo**. Recalcular según la producción real vs la estimada.
+
+## Niveles críticos de suelo y construcción
+- P Olsen 30 ppm: construcción = Δppm × 10 × 2,29 × 0,5 (banda). Ej.: 10→30 ppm = 229 kg P₂O₅/ha ≈ 400 kg de fosfato monoamónico.
+- K 250 ppm (no aplicar si supera 300): construcción = Δppm × 3 × 1,2 × 0,5. Ej.: 100→250 ppm = 270 kg K₂O/ha ≈ 450 kg de muriato.
+- Mg: mínimo 1, ideal **2 cmol/kg**. Ca ideal ~10 cmol/kg. B al menos 1 ppm. Cu idealmente ≤1 ppm (con agua de relave suele pasar de 10).
+- Calcio vía yeso: 1,5 t/ha de Ca ≈ 3–5 t/ha de producto, en invierno sobre la banda. Vía cloruro de calcio en escamas (77%): ~300 kg/ha parcializado en invierno (solo suelo, nunca foliar).
+
+## Inhibidores de nitrificación
+- **1 kg de ingrediente activo (DMPP) por cada 100 kg de N amoniacal**; efecto en suelo ~60 días. Convertir a producto comercial según el % de la etiqueta.
+- Útiles en años de mala cuaja con exceso de vigor o suelos con mucho N nativo. Revisar la relación nitrato:amonio del N residual.
+
+## Rutinas
+- Medir **N residual y materia orgánica en agosto y enero**, todos los años.
+- Descontar el N del agua de riego.
+- Niveles muy altos en el análisis pueden indicar **falta de raíces finas**, no un suelo "generoso".
+- **Foliar de postcosecha cada 20 días hasta marzo**: N bajo en biuret, Mg, B, fosfitos de K, algas.
+- Conversiones: urea 46% N; muriato 60% K₂O; sulfato de magnesio 16% MgO.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Fruta blanda: relación calcio–vigor', texto:
+`> Fuente: Guía Técnica, Clase 9. La fruta blanda es un problema de **competencia y flujo**, no solo de falta de calcio.
+
+## Metas
+- Calcio en fruto **≥10 mg/100 g** de fruta fresca (ideal 10–12); sobre 10 la firmeza se aplana. Techo observado ~1,3 mg por fruto.
+- Magnesio en fruto ~10 mg/100 g (se comportan en paralelo).
+- Ganancia esperable de firmeza con calcio bien aplicado: ~12% vs testigo.
+- Suelo: Ca intercambiable 5–10 cmol/kg (65–75% de saturación); Mg ≥2 cmol/kg; **Ca:Mg 5–6:1** (a 10:1 corregir Mg, no aplicar más Ca); pH 6–7.
+
+## Ventana crítica
+- División celular: **~25 días desde plena flor** (extensible ~20 más). Ahí el fruto capta calcio.
+- CaCl₂ foliar 0,6–0,8% a los 7 y 14 ddpf, **mojando el fruto**. Subir la concentración no ayuda (se aplana el efecto y quema).
+- Brote en equilibrio: **40–60 cm**; sobre 60–80 cm es chupón (compite por calcio).
+- Despuntar en verde brotes de ~20 cm (solo el ápice, conservando hojas): los detiene 15–20 días; funciona muy bien bajo plástico.
+
+## Errores típicos
+- Atribuir la firmeza al potasio.
+- Medir calcio solo en hoja: **medir el fruto**, cada año, misma fecha y por variedad.
+- Inyectar fertilizante en **suelo saturado** (hacer calicata al término de flor; mientras drena, usar foliar).
+- Aplicar N o K cerca de cosecha (compiten con el calcio).
+- Mezclar calcio con fosfatos o algunos sulfatos en el mismo estanque.
+- Usar ácidos fúlvicos en suelos con exceso de cobre (usar húmicos).
+- Plástico tapado más allá de fruto pajizo/color: la planta etiola, el brote compite y sale fruta blanda.
+- En zonas con exceso de calcio y falta de magnesio, la fruta blanda puede ser por Mg.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Tecnología de frío, sombra y plástico', texto:
+`> Fuente: Guía Técnica, Clase 8 y Anexo (Impoagro). Instalar tecnología solo si la zona realmente la necesita.
+
+## Protocolo paso a paso (fabricación de frío)
+1. **1ª semana de mayo**: extender la sombra, solo si el huerto tiene estímulo de otoño marcado.
+2. Si hay control de helada por agua: ciclos de enfriamiento evaporativo con **umbral de 12 °C** (0,9–1,5 mm/h, ciclos de 45–60 min hasta que la planta gotee).
+3. **60 días de sombra** (mayo-junio); retirar a fines de junio o inicios de julio.
+4. **Aclimatar 5–7 días** antes de la cianamida (menos si hay dos días de 18–20 °C con sol). Sin aclimatar, la yema no responde.
+5. Cianamida (máximo 3%, sin aceite ni promotor).
+6. Post cianamida con techo y perimetral: efecto invernadero para acumular calor.
+7. Hasta botón blanco: tapado, revisando pronóstico a 10–15 días.
+8. Floración: si vienen 7–10 días despejados con ≥15 °C y sin lluvia ni helada, **destapar o ventilar** (el calor bajo plástico baja la cuaja).
+9. Tras la cuaja se puede volver a tapar.
+10. Límite: hasta fruto de color (en algunas variedades, hasta endurecimiento de carozo para evitar fruta blanda).
+
+## Cifras
+- Adelanto de cosecha: techo de rafia + perimetral 7–10 días (~5 promedio); macrotúnel hasta 14 (~10 promedio).
+- Ganancia térmica del plástico: 2–3 °C en invierno nublado; 5–7 °C en primavera despejada.
+- Ventilación: ≥25% si el diseño es solo contra lluvia; ~8% o menos si busca adelanto térmico.
+- Malla antigranizo: 6–22% de sombra. Rafia: 80–85% de PAR inicial con caída rápida. Plástico térmico: 82–95% con envejecimiento más plano.
+- Vida útil: plástico ~5 años; estructura 15–20 años.
+- De noche el plástico protege de heladas solo si el diseño es **cerrado** (frena el movimiento del aire frío).
+
+## Errores
+- Bloquear toda la entrehilera con sombra (anula la pérdida radiativa nocturna).
+- Evaluar la sombra solo con temperatura ambiente: usar **sensor de madera o yema**.
+- Bloquear la luz directa en flor (desorienta a las abejas).
+- Las mallas sucias pierden tonalidad (rojo/azul se ve gris al 3er año).` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Bioestimulantes y manejo del estrés', texto:
+`> Fuente: Guía Técnica, Clase 6 y Anexo técnico.
+
+## Criterio
+- Un bioestimulante se define por **lo que demuestra hacer**, no por su composición. Nunca reemplaza al manejo.
+- No hay bioestimulante no hormonal que garantice mejorar la cuaja (según literatura con datos duros).
+- No puede costar más que los productos fijos del programa: aplicarlo solo cuando se justifique.
+
+## Dos escenarios
+- **Baja cuaja + exceso de vigor**: prohexadiona cálcica con brote de ~5 cm (pierde efecto si el brote ya pasó ese tamaño); inmovilizar N con carbono recalcitrante; decapitar brotes de ~20 cm.
+- **Alta cuaja / sobrecarga**: ralear o desyemar temprano. Recalcular la fertilización apenas se conozca la cuaja real.
+
+## Dosis de referencia
+- Carbonos recalcitrantes (húmicos/fúlvicos de leonardita): al menos **10 unidades de carbono/ha**, en pulsos cortos vía suelo.
+- Microbianos (rizobacterias, micorrizas): preferir **más de 10⁸ UFC/L**, siempre con una fuente de carbono y en suelo aireado y temperado.
+- Extractos de alga foliar: **3–5 L/ha**; la variable clave es el contenido de alginato. Al suelo: pulso menor en precosecha y mayor en postcosecha, con los flush de raíces.
+- **Precaución de mezcla**: los extractos de alga (maceración con KOH) son alcalinos; diluirlos por separado antes de juntarlos con nitrogenados o productos ácidos.
+
+## Otros
+- En suelo saturado no fertirrigar: sacar el agua y usar foliares rápidos.
+- Curculiónido de raíces finas: bandas pegajosas sostenidas 2–3 temporadas.
+- Diferenciar hongo de madera de cáncer bacterial antes de tratar.` },
+
+{ carpeta: 'cerezos', titulo: 'Cerezo · Integrar análisis de suelo, hoja y fruto', texto:
+`> Fuente: Guía Técnica, Clase 10 y Anexo técnico.
+
+- Interpretar **suelo, foliar y fruto juntos**, nunca aislados.
+- Acompañar cada muestreo foliar con una **nota de vigor** del cuartel (dilución o concentración).
+- DRIS como diagnóstico relacional, cruzado con suelo, fruto y raíces en calicata. Banda aceptable ±10 en el índice de balance.
+- No existen estándares nacionales robustos por patrón y variedad: **construir rangos propios** por sitio.
+- Corregir bases del suelo en receso invernal y luego mantener por extracción.
+- Carbono recalcitrante en huertos vigorosos; carbono lábil en suelos débiles que necesitan vigor.
+- Paclobutrazol solo excepcional (baja cuaja con exceso de vigor), caso a caso.
+- Llevar el programa completo a **costo real por hectárea** antes de la temporada, separando fijo de variable.
+
+## Reservas
+- **Arginina en raíz: medir en la 1ª quincena de julio**, con la planta detenida (antes no está toda acumulada; después ya se movilizó como almidón a los dardos).
+
+## Para evaluar productos
+- Convertir siempre a **ingrediente activo** antes de comparar marcas.
+- Exigir curvas de disipación y estadística antes de un producto caro.
+- Un ensayo en otra especie o con estrés de laboratorio no valida el producto en cerezo.
+- Si hay dudas, hacer **ensayo propio por cuartel o sector de riego**.` },
+
+{ carpeta: 'cerezos', titulo: 'Anexo · Criterio del experto y advertencias de productos', texto:
+`> Fuente: Anexo Técnico (datos de proveedores y opiniones). No tiene el mismo peso que la guía: verificar en su propio huerto.
+
+## Advertencias directas
+- **No usar inhibidores de ureasa en fertirriego.**
+- Golpes de ácido y agua oxigenada en fertirriego queman la materia orgánica.
+- Biochar: "su era pasó", calidad muy variable. Nanofertilizantes: cautela.
+- El árbol no absorbe más por aplicar más: la eficiencia cae a mayor dosis. Hay huertos bien manejados con más de 10 años sin N mineral.
+- Las recetas ya no funcionan: diagnosticar por cuartel.
+- Promotor de brotación + cianamida alta quemó muchos huertos débiles (error reconocido).
+
+## Posturas personales
+- "Soy muy pro calicata": los sensores (FDR, tensiómetros) aún no la reemplazan.
+- Kc en llenado de fruto: partir con ≥0,8 si el estanque salió lleno del invierno (más agresivo que subir 0,05 por semana desde 0,45).
+- No es amigo de acidificar agua ni suelo.
+- Calcio vía riego: esperar **raíces finas y blancas**, no solo 10 cm de suelo oreado.
+- Prefiere el modelo Dinámico de frío.
+- Variedades con manejo ya resuelto: Tip Top, Royal Reinier, Reinier temprana, Cherry Glow, Black Pearl, Black Rock.
+- Flujo de caja: modelar años de frío alto y bajo y mirar las colas, no el promedio.
+
+## Divergencia real entre especialistas
+- Ortega (suelo): **importa más la concentración que la relación** entre cationes; nunca se ha demostrado que la "relación perfecta" suba rendimiento.
+- Pino (cerezo): trabaja con saturaciones objetivo Ca 65–75%, Mg 10–15%, K 3–7%, Ca:Mg 5–6:1.
+
+## Datos de sistema de riego (proveedor, útiles en general)
+- Una variación de presión de **0,4 bar cambia ±15–16% el agua aplicada** (gotero de 2 L/h pasa a ~1,68 L/h). Sin aforo, ningún cálculo de dosis por hectárea es válido.
+- Uniformidad: 90–100% excelente; 80–90% buena; 70–80% aceptable; bajo 70% inaceptable (y muchos campos están ahí por no medir).` },
+
+// ======================= RIEGO =======================
+{ carpeta: 'riego', titulo: 'Riego del cerezo: programación y control', texto:
+`> Fuentes: Guía Técnica (Clase 7), G. Sellés (INIA, riego del cerezo) y R. Ferreyra (INIA).
+
+## Programación
+- **ETc = ETo × Kc ÷ eficiencia real** (ajustada con el CU medido, no la teórica).
+- Kc: no regar antes de fruto recién cuajado → **0,45** y subir **+0,05 por semana** hasta quiebre de color; ≥0,8 en llenado; **1,0 en cosecha** (no más, salvo suelos muy livianos).
+- **No bajar el Kc en postcosecha hasta marzo**: es la inducción y diferenciación floral (el déficit genera frutos dobles y menos reservas).
+- Momento más sensible al déficit: **quiebre de color**. No llegar seco al llenado.
+- 1 mm = 1 L/m² = 10 m³/ha. Consumo de referencia en cereza: 7.000–10.000 m³/ha.
+- Humedad aprovechable: suelo liviano ~80 mm/m (criterio 20%); franco ~170 mm/m (30%); franco-arcilloso ~190 mm/m (30%).
+- **Auditoría**: Kc real = (horas regadas × precipitación del equipo × CU) ÷ ETo del periodo. Contrastar con calicata.
+
+## Equipo
+- % de suelo mojado en cerezo: **45–55%**. Menos que eso → déficit en gran parte de las raíces y exceso bajo el emisor.
+- Cerezo es muy susceptible a Phytophthora y cáncer bacterial en el cuello: **no mojar el tronco** (referencia INIA: 2 laterales por hilera con goteros de 4 L/h a 1 m).
+- Las raíces del cerezo **mueren en 1–3 días** de suelo saturado.
+- Sectorizar por suelo homogéneo, variedad y edad. Diseñar para la década (10 días) de mayor ETo del mes peak.
+
+## Control
+- Calicata **48 h después del riego** (no inmediatamente). La superficie húmeda engaña: tras lluvia moderada pueden mojarse solo 5–10 cm.
+- Tensiómetros: 0–10 kPa saturado; **10–25 kPa adecuado en riego localizado**; 60–100 seco. Ubicarlos según calicata (dentro del bulbo).
+- Potencial xilemático a mediodía (Naor, Bing): −0,7 MPa riego adecuado; −1,2 déficit moderado; −1,5 déficit severo. Daño con −2,0 MPa en hojas sombreadas.
+- Sondas capacitivas: "ponerle número a las sensaciones".
+
+## Partidura (cracking)
+- Dos tipos: la del pedicelo (agua sobre el fruto) y la de la zona media/apical (**cambios bruscos de humedad del suelo**). Mantener humedad pareja en la etapa III.
+- El riego excesivo cerca de cosecha aumenta partiduras. Con lluvia, neblina o días nublados, **no regar**.
+- Susceptibilidad: muy susceptibles Brooks, Royal Dawn, New Star, Sam; susceptibles Bing, Lambert; poco susceptibles (10–20%) Santina, Van, Summit, Sunburst; moderadamente resistentes (<10%) Lapins, Sweet Heart; altamente tolerantes (<5%) Kordia, Regina.
+
+## Casos especiales
+- Suelos arcillosos: regar diario puede parecer estrés por falta de agua cuando es exceso.
+- Napa somera: el riego profundo no sirve. Napa colgante: no hacer riegos largos de lavado sin confirmar con calicata.
+- No pisar las plantas al plantar.
+- Riego por pulsos y alta frecuencia en suelos muy livianos.` },
+
+{ carpeta: 'riego', titulo: 'Equipo de riego: diagnóstico, limpieza y algas', texto:
+`> Fuente: R. Ferreyra, INIA La Platina (riego en cerezo).
+
+## Lectura de amperímetro y manómetros
+| Amperímetro | Entrada filtro arena | Salida filtro arena | Salida filtro malla | Problema |
+| Alto | Bajo | Bajo | Bajo | Rotura de red o más de un sector abierto |
+| Bajo | Bajo | Bajo | Bajo | Succión obstruida, entrada de aire o falta de agua |
+| Bajo | Alto | Bajo | Bajo | Filtro de arena sucio |
+| Bajo | Alto | Alto | Alto | Válvula cerrada / red obstruida |
+| Bajo | Alto | Alto | Bajo | Filtro de malla sucio |
+- Caudalímetro: caudal alto = rotura o más de un sector abierto; bajo = succión, filtros sucios o válvula cerrada.
+- Ideal tener también medidores de pH y CE en la inyección.
+
+## Lavado mecánico
+- Abrir las válvulas de lavado al final de cada submatriz 1–2 minutos mientras se riega.
+
+## Cloro (algas y bacterias)
+- Hipoclorito de sodio 10–12%. Mantener **0,5–1 ppm de cloro libre en el emisor más lejano por ~45 minutos** (pH óptimo 5,5–6; con pH sobre 7,5 se necesitan 2–3 ppm libre).
+- Menos de 45 min o poco cloro puede estimular bacterias.
+- Inyectar **antes de los filtros**; que en la última hora no salga cloro.
+- Cálculo: 10 ppm con hipoclorito al 10% = 0,1 L por m³ de agua. Referencia: **1–1,5 L de hipoclorito 10% por ha** en goteo.
+
+## Ácido (carbonato de calcio)
+- Preventivo: acidificar con ácido fosfórico o sulfúrico.
+- Correctivo: solución al 10% en el estanque (primero agua, después ácido), a baja presión, hasta **pH 2–3 en los goteros más lejanos**; cerrar 12 h y luego lavar con agua a presión. Referencia ~6 L/ha.
+
+## Hierro y manganeso
+- Oxidar y precipitar antes del filtro de arena: 1 ppm de hipoclorito por cada 0,7 ppm de hierro.
+- Con manganeso, cuidado: se oxida lento y precipita después del filtro.
+
+## Algas en tranques y pozos
+- Sulfato de cobre 0,05–2 ppm (0,05–2 g/m³). No prepararlo en recipientes de aluminio.` },
+
+{ carpeta: 'nutricion', titulo: 'Fertirriego y calidad del agua de riego', texto:
+`> Fuente: Guía Técnica, Bloque II Clase 4 (R. Ortega).
+
+## Umbrales del agua
+| Parámetro | Sin restricción | Restricción severa |
+| Conductividad eléctrica | menos de 0,7 dS/m | más de 3,0 dS/m |
+| Sólidos disueltos | menos de 450 mg/L | desde 2.000 mg/L |
+| Sodio (superficial o goteo) | menos de 3 | más de 9 (3–9 moderado) |
+| Cloruro (superficial) | menos de 4 meq/L (aspersión menos de 3) | — |
+| Boro | menos de 0,7 mg/L | más de 3,0 mg/L |
+| Bicarbonato + carbonato (aspersión) | menos de 1,5 meq/L | — (mancha la hoja) |
+- Agua muy poco conductiva también afecta la infiltración.
+- Límites normativos: cloruro 200 mg/L, sulfato 250 ppm. Que no haya norma (ej. nitratos) no significa que no haya riesgo.
+
+## Reglas
+- **Analizar el agua antes de diseñar el fertirriego** y descontar los nutrientes que aporta (con 10.000 m³/ha/temporada como base de cálculo).
+- 100 kg de cloruro de potasio aportan 47 kg de cloro: sumarlo al cloro del agua.
+- Evaluar el riesgo de infiltración con el RAS corregido, no solo el normal.
+- Considerar el requerimiento de lavado con aguas de CE alta.
+- Parcializar por **curva de demanda**, no por calendario.
+- Calcular la relación de inyección y no superar la concentración máxima segura de cada fertilizante en el estanque.
+- Verificar la unidad del conductivímetro antes de comparar lecturas.
+- **No usar inhibidores de ureasa en fertirriego.**` },
+
+// ======================= SUELOS =======================
+{ carpeta: 'suelos', titulo: 'Suelo · Muestreo correcto y niveles de interpretación', texto:
+`> Fuentes: Guía Técnica Bloque II Clase 1 (R. Ortega), Centro de Pomáceas U. de Talca (V. Lepe) y J. Hirzel (INIA).
+
+## Cómo muestrear
+- Unidad homogénea (textura, pendiente, manejo), **máximo 10 ha** por muestra.
+- **Más de 20 submuestras** por muestra compuesta (con menos, el error puede superar 50%); Pomáceas sugiere 3 por ha, mínimo 25 en 10 ha.
+- Mismo volumen en cada punto; mezclar bien y enviar ~1 kg en menos de 1 día (o refrigerar a 4 °C máximo 3 días).
+- Profundidad **0–30 cm** en frutales (más profundo diluye y da falsas deficiencias); idealmente separar 0–30 y 30–60 cm.
+- En goteo: **a 15–20 cm del emisor**, nunca justo debajo.
+- No muestrear orillas de caminos, acequias ni entradas.
+- Siempre en la misma época (agosto o mayo) y lugares; cada 2–3 años (pH y CE anual si se están vigilando).
+- Muestrear por horizontes según la calicata para calcular bien las correcciones.
+
+## Niveles de referencia
+| Parámetro | Referencia |
+| P Olsen | crítico ~20 ppm; banda 20–30; aceptable hasta ~40; **nunca más de 50** (se pierde a cursos de agua) |
+| K extractable | 200–250 ppm (250 en goteo) |
+| Calcio | idealmente 1.000–2.000 ppm |
+| Cobre | más de 10 ppm alto; más de 50 ppm potencialmente tóxico |
+| CE pasta | hasta ~2 dS/m para la mayoría de los frutales |
+| Densidad aparente | ideal menos de 1,4; 1,6 restrictiva; 1,75 totalmente restrictiva |
+| Compactación | más de 150 psi problemática; más de 300 psi impenetrable |
+| MO | C orgánico × 1,72 (o × 2) |
+
+## Suelo adecuado para un frutal (Hirzel, INIA)
+| Variable | Franco arenoso | Franco limoso a franco arcilloso |
+| MO | más de 1,5% | más de 1,5% |
+| pH | 6,2–7,0 | 5,8–6,8 |
+| CE | menos de 1,5 dS/m | menos de 1,5 dS/m |
+| CIC | 8–15 cmol/kg | 15–30 cmol/kg |
+| N inorgánico | 15–30 mg/kg | 20–40 mg/kg |
+| P Olsen | más de 15 mg/kg | más de 20 mg/kg |
+| K intercambiable | 0,3–0,5 cmol/kg | 0,4–0,6 cmol/kg |
+| Ca intercambiable | 7–10 cmol/kg | 8–12 cmol/kg |
+| Mg intercambiable | 1,0–1,5 cmol/kg | 1,2–2,0 cmol/kg |
+| Saturación Ca / Mg / K sobre CIC | 60–65 / 12–15 / 2–3% | 55–65 / 10–15 / 3–4% |
+| Zn / B / Cu | 0,8–1,5 / 0,8–1,5 / 0,5–1,0 mg/kg | 1–2 / 1–2 / 0,5–1,0 mg/kg |
+
+## Relaciones (enfoque tradicional)
+- Ca/Mg ~5 normal; más de 10 riesgo de deficiencia de Mg.
+- K/Mg 0,2–0,3 normal; menos de 0,1 riesgo de deficiencia de K; más de 0,5 riesgo de Mg.
+- Saturación de bases adecuada 70–80%.
+- Ojo: Ortega sostiene que importa más la concentración absoluta que la relación.
+
+## Errores
+- No ajustar el nivel crítico por textura.
+- Medir CIC solo a pH 7 en suelos de carga variable.
+- Confiar en el promedio de un cuartel sin conocer su variación.` },
+
+{ carpeta: 'suelos', titulo: 'Suelo · Cómo leer un análisis (raíces, N, P, K, Ca)', texto:
+`> Fuente: "Factores que afectan la interpretación de los análisis de suelo" (El Mercurio Campo).
+
+- Fertilidad = química + física + biológica. En la zona central lo más deteriorado es lo **físico y biológico**; de Curicó al sur predominan problemas químicos.
+- Hoy el factor que más distorsiona la lectura es el **escaso desarrollo de raíces** por mala condición física: las plantas "responden" a más fertilizante. Lo más afectado: **P y micronutrientes**, luego Ca, Mg y K; el N en menor medida (se mueve con el agua).
+
+## Nitrógeno
+- Suelo con más de 30 ppm de N disponible y más de 2,5% de MO aporta bastante N.
+- **ppm de N × 2,4 = kg N/ha** (0–20 cm, DA 1,2). Bajo la capa arable puede haber ~70% más.
+- Suministro = N disponible 0–40 cm + N de residuos (≥80 kg/ha en buen suelo) + N del agua; eficiencia ~50%.
+- Si la C/N es mayor de 25 (rastrojo de cereal reciente) los microbios inmovilizan N.
+- MO mínima: suelos arcillosos más de 3%; francos al menos 2%.
+
+## Fósforo
+- pH sobre 7,8 o bajo 5,5 bloquea el P aunque el análisis diga que hay.
+- Mejor pH: 6,0–6,5. Hasta 30% del P disponible viene de la MO.
+- Antes bastaban 25 ppm Olsen; hoy pueden necesitarse **más de 35 ppm** por raíces pobres. Menos de 10 ppm es bajo.
+
+## Potasio, calcio, magnesio
+- K mínimo hoy ~180 ppm; suelo arcilloso más de 400 ppm; franco arenoso no más de 250. Saturación de K más de 5% de la suma de bases.
+- Ca ~75% de la suma de bases; Mg ~17%. El exceso de K y el N amoniacal bajan la absorción de Mg y Ca.
+
+## Micronutrientes
+- **Zinc** es el más deficitario (al menos 1 ppm). Boro medio a bajo en suelos graníticos.
+- El exceso de riego libera manganeso.
+
+> 💡 El objetivo no es subir la dosis de fertilizante sino **mejorar el suelo** (MO permanente, sin quemar rastrojos, sin erosión).` },
+
+{ carpeta: 'suelos', titulo: 'Suelo · Cálculos de corrección (cal, yeso, P, K, MO)', texto:
+`> Fuentes: J. Hirzel (INIA Quilamapu, Boletín Pomáceas) y Guía Técnica Bloque II Clase 3 (R. Ortega).
+
+## Fórmula general de corrección (P, K, B, Zn)
+- **Dosis (kg/ha) = Déficit (ppm) × Profundidad (m) × DA (g/cm³) × 10 ÷ Eficiencia de corrección**.
+- La eficiencia de corrección se obtiene en terreno (pendiente de la curva dosis–aumento).
+- Si la dosis es muy alta: repartirla en un programa de **2 a 5 años** (evita sales y costo).
+
+## Referencias rápidas (DA ~1, 30 cm)
+| Corrección | Referencia |
+| Subir pH (encalado) | 0,5 t de CaCO₃ por cada 0,1 de pH; ej. +0,5 pH = 2,5 t/ha (≈1,3 t/ha en banda) |
+| Yeso | ≈2.500 kg por 1.000 equivalentes; tabla: ≈1.300 kg por cada cmol/kg a subir, en banda |
+| P | 10 kg P/ha por cada ppm Olsen; meta 30 ppm; ≈25 kg de superfosfato triple por ppm (suelo franco); P × 2,29 = P₂O₅ |
+| K | ppm × 3 = kg/ha; ≈3 kg de fertilizante por ppm a subir (distinto en suelos fijadores); nivel crítico 250 ppm |
+| Mg | meta 1, ideal 2 cmol/kg (≈120–240 ppm); el sulfato tiene solo ≈10% de Mg elemental |
+| N residual | ppm × 3 = kg/ha (dividir por 2 si es banda) |
+| N de la MO | ~30 kg N/ha por cada 1% de MO (15 en banda); mineraliza 1–3% del N orgánico al año |
+
+- Ensayos Hirzel (Maule): el pH sube ~0,1–0,17 por tonelada de CaCO₃ según el suelo; el azufre baja ~0,4 de pH por tonelada.
+
+## Materia orgánica
+- Solo ~1/3 del carbono aplicado queda como MO (2/3 se respira).
+- **10 t/ha de enmienda fresca** (30–50% humedad) incorporada en 20 cm sube la MO solo **0,06–0,12%**.
+- Dosis MO (t/ha) = MO a subir (%) × DA × profundidad (cm) ÷ 0,33.
+- Subir MO es lento: aplicaciones paulatinas por muchos años.` },
+
+{ carpeta: 'suelos', titulo: 'Suelo · Compactación y estructura: prevenir y corregir', texto:
+`> Fuentes: INIA (Contreras, Sellés, Ahumada, Ruiz, Ferreyra), "Claves para mejorar la condición de los suelos" (El Mercurio) y G. Sellés (riego cerezo).
+
+## Por qué importa
+- La compactación sube la densidad y la resistencia, y baja la macroporosidad: raíces aplanadas en fisuras, poca aireación, asfixia si se riega de más.
+- En la zona central el deterioro físico lleva a regar y fertilizar de más → Phytophthora, Verticillium, toxicidad de Mn, exceso de N foliar y más plagas.
+
+## Prevenir
+- Neumáticos anchos y con **baja presión de inflado**; evitar patinaje; trabajar a velocidad alta; menos pasadas.
+- **Variar la profundidad de labranza** (si no, se forma pie de arado).
+- Trabajar con el **suelo lo más seco posible**.
+- Pistas de tránsito, misma trocha, camellones para la huella.
+- Materia orgánica y cubiertas vegetales de raíz profunda.
+
+## Corregir
+- **Subsolado** a 30–70 cm, solo si la calicata lo justifica; con suelo seco para que se quiebre (húmedo solo hace un corte). Probar la labor con calicatas y ajustar distancia entre pasadas. El efecto se pierde con los años si no se cuida.
+- En huertos establecidos: acondicionadores (guano, aserrín, poda chipeada, compost) en zanjas a la profundidad de la estrata compactada.
+- **Camellones** en la hilera + mulch; ojo con especies sensibles a enfermedades del cuello.
+- Calicata cada 1–2 ha para planificar preparación de suelo y sectores de riego homogéneos.
+
+## Estructura: tres factores
+- **Materia orgánica** (estabiliza agregados; lombrices).
+- **Calcio** (flocula arcillas; más necesario cuanto más arcilla). Se pierde con lluvias de más de 800 mm, erosión, extracción y exceso de urea.
+- **pH** cercano a 7 favorece la agregación.
+
+## Calcio de intercambio requerido (cmol/kg)
+| Textura | Arcilla 2:1 | Arcilla 1:1 |
+| Arcilloso | 30–35 | 20–25 |
+| Franco | 20–25 | 12–18 |
+| Franco arenoso | 8–12 | 6–8 |
+- Suelos aluviales de riego (Maipo, Cachapoal, **Chimbarongo**, Graneros) tienen vermiculita 2:1. Graníticos (Lolol, Casablanca, Curacaví) tienen caolinita 1:1.
+- **Entre Cachapoal y Teno el calcio es lo más probable de limitar**; luego pH y MO. Referencia Tinguiririca: pH 6,8–7,0; Ca 14–15 cmol/kg; MO 3,2–4,0%.
+
+## Fuentes de calcio
+- Nitrato de calcio: 19% Ca, muy soluble, útil en suelos arcillosos con goteo.
+- Yeso: poco soluble, neutro; para arcillosos bien drenados (no sube el pH, flocula). En preplantación de arcillosos mal drenados: 10–15 t/ha.
+
+## Estiércoles
+- **Ricos en fibra, acción lenta** (mejoran estructura): bovino, equino, caprino, ovino.
+- **Ricos en nutrientes, acción rápida** (más fertilizante): broiler, ponedoras, pavo, cerdo.
+- Restos de poda chipeados en superficie. El laboreo oxida el carbono.` },
+
+{ carpeta: 'suelos', titulo: 'Suelo · Enmiendas orgánicas, guanos y compost', texto:
+`> Fuentes: Guía Técnica Bloque II (Clases 2 y 5), INIA (enmiendas orgánicas), "Mejoramiento del suelo con guano", INIA (uva de mesa) y El Mercurio (suelos degradados).
+
+## Dosis actuales recomendadas (Ortega)
+- **Estiércoles en frutales: máximo 1,5–2 t/ha**; en cerezo máximo **1,5 t/temporada** (material ~5% N). Límites en cerezo: 90 kg N/ha o 60 kg P/ha (lo que ocurra primero); 1 kg/ha de Cu y de Zn.
+- Evitar estiércoles con **Cu DTPA más de 10 ppm** (sobre eso, solo carbono recalcitrante; afecta al 45% de la superficie frutícola) y en suelos saturados.
+- Compost maduro de mantención: **2 t/ha/año**.
+- Leonardita: mínimo 10 kg de carbono/ha/temporada (≈25–50 kg de producto); obligada con metales altos.
+- Algas al suelo ~1 kg/ha (efecto biológico, no aporte de C).
+- Inoculantes: meta 10⁶ UFC por gramo de suelo.
+
+## Calidad del compost / enmienda
+- Extracto húmico **más de 5%**. C:N entre 15 y 30 (menos de 10 = mucho estiércol, es fertilizante y no enmienda). Amonio:nitrato menor de 3.
+- Pedir análisis de **menos de 1 año** y evitar CE sobre 8 dS/m.
+- 44% de los productos húmicos comerciales evaluados no cumplían (no venían de material descompuesto).
+
+## Composición típica (base seca, INIA)
+| Enmienda | MO % | N % | P % | K % | C/N |
+| Guano broiler | 65–70 | 2,1–3,7 | 0,8–2,3 | 1,2–3,7 | 7–17 |
+| Guano de pavo | 64–85 | 3,3–4,4 | 1,7–3,1 | 2,5–3,4 | 9–13 |
+| Bioestabilizado de cerdo | 41–60 | 1,5–3,4 | 2,3–3,8 | 1,0–2,0 | 9–21 |
+| Estiércol bovino | 62 | 2,2 | 0,6 | 2,1 | 17 |
+- La composición varía mucho: caracterizar antes de aplicar.
+
+## Cuándo y cómo
+- En frutales: **otoño-invierno, al menos 4 meses antes de cosecha**; mejor en **mayo** para que se descomponga en invierno y entregue N en primavera.
+- **No aplicar guano en primavera**: inmoviliza N temporalmente.
+- Usar guano fermentado (no quema troncos ni raíces), **incorporado** (si no, se pierde N como gas) y sin contacto con el tronco.
+- Uva de mesa (INIA): 1,5–2 kg/planta/año de compost estabilizado o 2–3 kg de guano; si la MO es menor de 1,5%, 20 t/ha en cobertera cada año.
+- Ahorro esperable vs fertilización convencional: 0–30%.
+
+> 💡 Referencias antiguas (guano 4 t/ha de gallina o 12 t/ha de establo en huerto adulto; 10–15 t/ha en secano) hoy se consideran altas por salinidad y metales: preferir los límites de arriba.
+
+## Cubiertas y carbono
+- Avena-vicia en invierno, segada en primavera: ~2 t C/ha y 63 kg N/ha.
+- Hojarasca sobre la banda: ~50% se degrada y aporta N, P y K.
+
+## Compostaje (método Indore, resumen)
+- Mezcla de residuos vegetales (mayoría) con estiércol u orina; neutralizar acidez con carbonato de calcio o cenizas (nunca cal viva).
+- Capas de ~15 cm de vegetal + ~5 cm de guano; montón de 1,5 m con chimeneas de ventilación; humedad de esponja estrujada.
+- Sube a ~70 °C en pocos días. 1ª vuelta a las 2–3 semanas; 2ª ~3 semanas después; listo ~3 meses.` },
+
+// ======================= NUTRICIÓN =======================
+{ carpeta: 'nutricion', titulo: 'Nutrientes: funciones, movilidad, síntomas y antagonismos', texto:
+`> Fuente: Programa de seguimiento nutricional en pomáceas (V. Lepe, Centro de Pomáceas U. de Talca).
+
+## Cómo llegan a la raíz
+- **Flujo de masas** (con el agua): N nítrico, Ca, Mg, S, B, Cl.
+- **Difusión** (necesita raíz cerca): P, K, Fe, Mn, Zn, Cu.
+- Por eso P, K y micronutrientes dependen tanto de tener raíces finas activas.
+
+## Resumen por nutriente
+| Nutriente | Movilidad en planta | Deficiencia | Exceso |
+| N | Alta | Hojas viejas pálidas, brotes cortos | Vigor, mala lignificación |
+| P | Alta | Brotación y floración dispareja, hojas chicas | Bloquea Fe y Zn |
+| K | Alta | Quemado de bordes en hojas viejas, menos frutos | Bloquea Ca y Mg |
+| Ca | Baja (xilema), nula por floema | Bitter pit, cork spot, maduración blanda | Bloquea Mg |
+| Mg | Alta | Clorosis entre venas desde la base del brote | — |
+| Fe | Baja | Clorosis en hojas nuevas (peral más sensible) | — |
+| Mn | Baja | Clorosis y muerte de ramillas (pH sobre 7) | Menos raíces |
+| Zn | Baja | Entrenudos cortos, rosetas, fruta chica | Russet si se aplica en exceso en período crítico |
+| B | Media | Aborto de flores, muerte de brotes | Bordes quemados, caída de hojas |
+
+## Antagonismos clave
+- Inhibición de la absorción de calcio: **NH₄⁺ > K⁺ > Mg²⁺**.
+- Catión/catión: K vs Ca, K vs Mg, NH₄ vs K/Ca/Mg, Ca vs Mg, Na vs Mg.
+- Fósforo vs zinc; calcio vs boro.
+
+## Niveles de suelo en ppm (categorías)
+| Nutriente | Bajo | Medio | Alto |
+| N | 11–20 | 21–35 | 36–60 |
+| P | 4–10 | 10–16 | 16–25 |
+| K | 50–100 | 100–180 | 180–250 |
+| Zn | 0,25–0,5 | 0,5–1,0 | más de 1,0 |
+| B | 0,2–0,5 | 0,5–1,0 | más de 1,0 |
+
+## Aporte a la CIC
+- MO ~200 meq/100 g; arcilla ~100; limo ~8; arena ~2,5. Por eso subir MO sube la CIC.` },
+
+{ carpeta: 'nutricion', titulo: 'Fertilización foliar y diagnóstico foliar', texto:
+`> Fuentes: Guía Técnica Bloque II Clase 3 (R. Ortega) e INIA (uva de mesa, F. Corradini).
+
+## Foliar
+- Macronutrientes: el foliar cubre **hasta ~30% de la demanda** (complemento del suelo). Micronutrientes: prácticamente el total.
+- La solución debe tener **CE menor de 2 dS/m** (verificar con conductivímetro) para no quemar.
+- Excepción útil en macro: **magnesio** foliar entre pinta y cosecha (uva).
+- Zinc: óxido de zinc **3 kg/ha** (1.000 L/ha), desde 3 semanas antes de flor hasta flor. Los quelatos no mostraron ventaja.
+- Manganeso: sulfato de manganeso **3–4 kg/ha** (1.000 L/ha).
+- Boro: ~0,5 kg/ha si hay deficiencia y el agua no trae boro.
+- Hierro: el más difícil (no se trasloca); varias aplicaciones; quelatos vía fertirriego a mediano plazo.
+
+## Muestreo foliar
+- Cerezo/frutales: **enero-febrero** (mayor estabilidad); **al menos 10 hojas por árbol** a la altura del hombro, alrededor del árbol.
+- Uva de mesa: en **pinta**, ~100 hojas opuestas al primer racimo, en sectores homogéneos.
+- Laboratorio: lavado triple con solución ácida y secado a máximo 60 °C. ppm ÷ 10.000 = %.
+- Siempre en la misma época para poder comparar años.
+
+## Ajuste de dosis (uva, INIA)
+- Ajuste = Rendimiento (kg/ha) × 0,132 × (% adecuado − % obtenido) ÷ 100. Una deficiencia rara vez se corrige en la misma temporada: ajustar la siguiente.
+
+## DRIS
+- Banda aceptable ±10. Un huerto puede pasar de índices de desbalance 160–180 a 20–40 en un par de años.` },
+
+// ======================= UVA =======================
+{ carpeta: 'uva', titulo: 'Uva de mesa · Fertilización (INIA)', texto:
+`> Fuente: Manual del cultivo de uva de mesa, INIA-INDAP, Cap. 6 (F. Corradini, INIA La Platina).
+
+## Suelo
+- Deficiencias más comunes en Chile: **N, K, Mg, Zn y Fe**.
+- Análisis de suelo **cada año**; máximo 10 ha por muestra, 20 submuestras en zigzag; separar 0–30 y 30–60 cm.
+- MO: si no se aplica cada año, baja. 1,5–2 kg/planta de compost (o 2–3 kg de guano); si la MO es menor de 1,5%, 20 t/ha/año en cobertera.
+- K bajo 120–150 mg/kg: hasta **200 kg K₂O/ha/año** hasta llegar a 3–4% de la CIC.
+- Ca y Mg: cal dolomítica (~1 t/ha sube 4–5% su saturación en el valle central), mejor antes de plantar.
+- P: no más de 200–250 kg P₂O₅/ha/año (vuelve a su nivel base en 2–3 temporadas).
+
+## Dosis por extracción (ejemplo 25 t/ha)
+- Fruto: N 0,9; P₂O₅ 0,3; K₂O 1,9; CaO 0,1; MgO 0,09 kg por tonelada.
+- Factores para planta completa: N ×4, P ×2, K ×3, Ca ×10, Mg ×8.
+- Resultado a reponer: **90 kg N, 15 kg P₂O₅, 142,5 kg K₂O, 25 kg CaO y 18 kg MgO por ha**.
+- Ideal: analizar el fruto al final de la temporada por unidad homogénea para ajustar.
+
+## Cuándo
+- P y N: mayor absorción entre **cuaja y pinta**. K: después de pinta. Ca y Mg: constantes.
+- Sin fertirriego, N en 3 parcialidades: **20% brotación, 50% cuaja-cosecha, 30% postcosecha**.
+
+## Foliar
+- Zinc (deficiencia común por exceso de cobre en parronales): óxido de zinc 3 kg/ha en 1.000 L, desde 3 semanas antes de flor hasta flor.
+- Manganeso: sulfato 3–4 kg/ha. Boro ~0,5 kg/ha. Magnesio foliar entre pinta y cosecha.` },
+
+{ carpeta: 'uva', titulo: 'Parronales · Manejo de suelos compactados', texto:
+`> Fuente: INIA Chile Riego (Contreras, Sellés y otros). Detalle completo en Suelos → "Compactación y estructura".
+
+- En parronales con estrata compactada las raíces quedan en la capa arable → menos exploración, menos agua y nutrientes; con riego excesivo, asfixia.
+- **Camellones** sobre la hilera con suelo de la entrehilera + mulch orgánico o plástico: más suelo útil y raíces mejor distribuidas (se adapta a goteo o microaspersión).
+- En plantaciones establecidas donde no entra un tractor grande: acondicionadores (guano, poda chipeada, compost) en hoyos o zanjas a la profundidad compactada.
+- Cubiertas vegetales invernales de raíz profunda entre hileras; incorporar en primavera.
+- Estudio INIA en uva de mesa: el enraizamiento sube con la macroporosidad.` },
+
+// ======================= POMÁCEAS Y CIRUELOS =======================
+{ carpeta: 'pomaceas', titulo: 'Ciruelo europeo · Respuesta a potasio (INIA Rayentué, Agua Buena)', texto:
+`> Fuente: INIA Rayentué (R. Ruiz, P. Almarza y otros), 2012. Ensayo en D'Agen con goteo y camellones en **Agua Buena, oriente de San Fernando**.
+
+## Resultados
+- Sulfato de potasio localizado bajo los goteros, cada 15 días desde fruto de ~10 mm hasta cosecha.
+- Con K los frutos se diferencian en calibre desde inicios de noviembre.
+- **100 unidades de K₂O: ~26% más rendimiento** (no significativo por estrés hídrico). 200 unidades: más fruta en calibres grandes (60/70 y 70/80) y menos descarte.
+- La extracción de K por la fruta duplica la de N.
+
+## Dosis según rendimiento (solo componente fruta, kg/ha)
+| t/ha | N sup. | N goteo | P₂O₅ sup. | P₂O₅ goteo | K₂O sup. | K₂O goteo | MgO |
+| 20 | 71 | 51 | 44 | 28 | 79 | 59 | 4,8 |
+| 30 | 107 | 77 | 66 | 42 | 119 | 89 | 7,2 |
+| 40 | 142 | 102 | 88 | 56 | 158 | 118 | 9,6 |
+- Al N hay que sumarle **~50%** por poda y hojas.
+
+## Cuándo aplicar
+- **P**: si el foliar se acerca a 0,15% o el suelo tiene P Olsen menor de 5 ppm.
+- **K**: si el foliar se acerca a 1,2% y el subsuelo tiene menos de 100 mg/kg de K, o en suelos que fijan K (más de 40–50%), como molisoles de **Doñihue, Peumo** o Aconcagua.
+
+## Reservas
+- Medir en raíces en receso (julio): almidón, arginina y P. Sirven para decidir cargas sin deteriorar los árboles.` },
+
+{ carpeta: 'pomaceas', titulo: 'Peral · Estado nutricional en la VI Región', texto:
+`> Fuente: M. Fernández y P. Almarza, IPA La Platina N° 56 (1989). 110 muestras foliares de Mostazal a Santa Cruz, incluyendo San Fernando, Placilla y Chépica.
+
+- Umbrales foliares de deficiencia usados: **N ≤2,2%, K ≤0,9%, Mg ≤0,23%**.
+- El **86–90% de las muestras tenía N insuficiente**. Después venía el K (56% en huertos jóvenes) y el Mg.
+- Las deficiencias combinadas (2 o más nutrientes) fueron lo más frecuente, sobre todo en huertos en formación.
+- P, Ca, Cu, Zn y Mn estaban normales.
+- Posible causa: **pulgón lanígero** en las raíces (patrón Winter Nellis muy susceptible) que reduce la absorción aunque se fertilice. **Controlar el pulgón antes de corregir la nutrición.**
+- Boro para mala polinización: **analizar boro foliar primero**; si está normal, aplicar no resuelve nada.` },
+
+{ carpeta: 'pomaceas', titulo: 'Manzano · Densidad de plantación, carga y suelo', texto:
+`> Fuentes: Centro de Pomáceas U. de Talca (El Mercurio, 2015; Boletín Pomáceas 2009) y V. Lepe (seguimiento nutricional).
+
+## Densidad
+- Sobre **2.000 plantas/ha** la producción acumulada a la 6ª hoja no sube (17 huertos; el rango 1.250–1.900 pl/ha queda casi siempre sobre la tendencia).
+- Recomendación: **no densificar más allá de 3,8 × 1,4 m (1.880 árboles/ha)**.
+- Más densidad = más costo de plantas y estructura; problemas de vigor en años "off" (Regalis, anillado, poda de raíz); más kilómetros de hilera (3,3 km/ha a 3 m vs 2,5 km/ha a 4 m).
+- Contra daño por sol en variedades sensibles: **malla blanca monofilamento al 20%**.
+
+## Carga frutal (Ultra Red Gala/MM111)
+- Con **4 frutos por cm² de área de sección de ramas (ASTR)**: mayor calibre y peso, 12% más fruta grande y 85,6% de fruta Premium (~15% más que con 8 frutos/ASTR). Sin diferencias en madurez ni daño por sol.
+
+## Suelo: estándares para manzano (ppm)
+| Elemento | Deficiente | Adecuado (tabla referencial) | Rango óptimo (estándar) |
+| P | menos de 15 | más de 30 | 20–30 |
+| K | menos de 100 | más de 120 | 150–200 (3–4% de la CIC) |
+| Ca | menos de 1.600 | más de 3.200 | más de 70% de la CIC |
+| Mg | menos de 60 | más de 96 | 100–150 (10–12% de la CIC) |
+| Zn | menos de 0,5 | más de 1,0 | ~2 |
+| B | menos de 0,6 | más de 1,0 | 1–2 |
+
+## Calcio en pomáceas
+- Bitter pit (manzana): depresiones pardas en la zona calicinal; puede aparecer en guarda.
+- Cork spot (pera): manchas de tejido muerto en la pulpa; desorden de huerto que no avanza en guarda.` },
+];
+
+// ================================================================
+// CUADERNO DE NOTAS (solo Administrador)
+// Notas y pendientes guardados en usuarios.thresholds.cuaderno.
+// Cada nota se ordena sola en la carpeta cuyo tema calza mejor.
+// ================================================================
+let CU = null, CU_UID = null;
+document.head.insertAdjacentHTML('beforeend', `<style>
+    .cu-h{font-weight:800;font-size:14.5px;color:var(--green);margin:10px 0 4px;}
+    .cu-li{display:flex;gap:8px;margin:3px 0;line-height:1.45;} .cu-b{color:var(--green2);font-weight:800;min-width:10px;}
+    .cu-p{margin:3px 0;line-height:1.5;}
+    .cu-tip{background:var(--amber-bg);border-left:3px solid #e0a100;border-radius:6px;padding:8px 10px;margin:8px 0;font-size:13.5px;}
+    .cu-calc{background:var(--green-light);border:1px solid #b8d9c1;border-radius:10px;padding:12px;margin:10px 0;max-width:520px;}
+    .cu-fold{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;}
+    .cu-f{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:14px;cursor:pointer;box-shadow:var(--shadow);transition:border-color .12s;}
+    .cu-f:hover{border-color:var(--green2);} .cu-f .fi{font-size:30px;} .cu-f .fn{font-weight:800;margin-top:4px;line-height:1.2;} .cu-f .fc{font-size:12px;color:var(--text3);margin-top:2px;}
+    .cu-n{border:1px solid var(--border);border-radius:12px;margin-bottom:10px;background:var(--card);}
+    .cu-nh{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;}
+    .cu-nb{padding:0 16px 14px;border-top:1px solid var(--border);padding-top:10px;}
+    .cu-pend{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);}
+    .cu-pend:last-child{border-bottom:none;}
+    .cu-chk{width:22px;height:22px;border:2px solid var(--border2);border-radius:6px;flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;background:#fff;margin-top:1px;}
+    .cu-chk.on{background:var(--green);border-color:var(--green);color:#fff;}
+</style>`);
+const CU_V = { vista: 'inicio', carpeta: null, q: '', abiertas: new Set(), tipo: 'nota', destino: 'auto', hechosAbiertos: false };
+Object.assign(NAV_DEF, { cuaderno: ['📓','Cuaderno de notas'] });
+Object.assign(NAV_CORTO, { cuaderno: 'Cuaderno' });
+Object.assign(PAGE_TITLES, { cuaderno: 'Cuaderno de notas' });
+if (!ROL_INFO['Administrador'].nav.includes('cuaderno')) ROL_INFO['Administrador'].nav.splice(ROL_INFO['Administrador'].nav.indexOf('ajustes'), 0, 'cuaderno');
+
+const cuId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const cuNorm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function cuNotaNueva(n, extra={}) { const hoy = ymd(hoyLocal()); return { id: cuId(), carpeta: n.carpeta, titulo: n.titulo, texto: n.texto||'', pendiente: false, hecho: false, limite: '', fijada: false, auto: true, creada: hoy, editada: hoy, ...extra }; }
+// Agrega contenido de versiones nuevas sin tocar lo que el usuario ya tiene
+function cuMigrar(c) {
+  let cambio = false;
+  if ((c.v||1) < 2) {
+    CU_SEED_V2_CARPETAS.forEach(f=>{ if (!c.carpetas.some(x=>x.id===f.id)) c.carpetas.push({ ...f }); });
+    const tit = new Set(c.notas.map(n=>n.titulo));
+    CU_SEED_V2_NOTAS.forEach(n=>{ if (!tit.has(n.titulo)) c.notas.push(cuNotaNueva(n, { porLeer: true, auto: false })); });
+    c.v = 2; cambio = true;
+  }
+  return cambio;
+}
+function cuSeed() {
+  const hoy = ymd(hoyLocal());
+  return {
+    v: 1,
+    carpetas: CU_SEED_CARPETAS.map(c=>({ ...c })),
+    notas: CU_SEED_NOTAS.map(n=>({ id: cuId(), carpeta: n.carpeta, titulo: n.titulo, texto: n.texto, pendiente: false, hecho: false, limite: '', fijada: false, auto: true, creada: hoy, editada: hoy }))
+      .concat(CU_SEED_PENDIENTES.map(p=>({ id: cuId(), carpeta: p.carpeta, titulo: p.titulo, texto: '', pendiente: true, hecho: false, limite: p.limite||'', fijada: false, auto: true, creada: hoy, editada: hoy }))),
+  };
+}
+async function cuCargar() {
+  const uid = myProfile().id;
+  if (CU && CU_UID === uid) return CU;
+  const t = myProfile().thresholds?.cuaderno;
+  CU_UID = uid;
+  if (t && Array.isArray(t.carpetas)) {
+    CU = JSON.parse(JSON.stringify(t));
+    if (cuMigrar(CU)) { try { await guardarAjustes({ cuaderno: CU }); } catch(e) { console.error(e); } }
+    return CU;
+  }
+  CU = cuSeed(); cuMigrar(CU);
+  try { await guardarAjustes({ cuaderno: CU }); } catch(e) { console.error(e); }
+  return CU;
+}
+async function cuGuardar(msg) {
+  try { await guardarAjustes({ cuaderno: CU }); if (msg) toast(msg); }
+  catch(e) { console.error(e); toast('⚠️ No se pudo guardar. Revisa la conexión.'); throw e; }
+}
+const cuCarpeta = id => CU.carpetas.find(c=>c.id===id) || CU.carpetas[0];
+const cuGeneral = () => CU.carpetas.find(c=>c.id==='pendientes_gen') || CU.carpetas[0];
+
+// ---------- Clasificación automática por temática ----------
+function cuClasificar(titulo, texto) {
+  const t = cuNorm(titulo), x = cuNorm(texto);
+  let mejor = null, max = 0;
+  CU.carpetas.forEach(c=>{
+    const claves = String(c.claves||'').split(',').map(k=>cuNorm(k).trim()).filter(k=>k.length>=2);
+    claves.push(cuNorm(c.nombre).trim());
+    let s = 0;
+    claves.forEach(k=>{
+      const re = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'g');
+      s += 8*((t.match(re)||[]).length) + ((x.match(re)||[]).length);
+    });
+    if (s > max) { max = s; mejor = c; }
+  });
+  return max > 0 ? mejor : cuGeneral();
+}
+function cuSepararTitulo(txt) {
+  const lineas = String(txt||'').replace(/\r/g,'').split('\n');
+  while (lineas.length && !lineas[0].trim()) lineas.shift();
+  const titulo = (lineas.shift()||'').replace(/^#+\s*/,'').trim().slice(0, 140);
+  return { titulo: titulo || 'Nota sin título', texto: lineas.join('\n').trim() };
+}
+
+// ---------- Texto con formato simple ----------
+function cuInline(s) { return s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:]|$)/g,'$1<i>$2</i>'); }
+function cuMD(txt) {
+  const L = String(txt||'').replace(/\r/g,'').split('\n'); let h = '', i = 0;
+  while (i < L.length) {
+    const raw = L[i]; const s = raw.trim();
+    if (!s) { h += '<div style="height:6px;"></div>'; i++; continue; }
+    if (s === '[[calc-glifosato]]') { h += cuCalcGlifosatoHTML(); i++; continue; }
+    if (s.startsWith('|')) {
+      const filas = []; while (i < L.length && L[i].trim().startsWith('|')) { const f = L[i].trim(); if (!/^\|[\s:|-]+\|?$/.test(f)) filas.push(f.replace(/^\||\|$/g,'').split('|').map(c=>cuInline(esc(c.trim())))); i++; }
+      h += `<div class="table-wrap" style="margin:6px 0 10px;"><table><thead><tr>${filas[0].map(c=>`<th style="white-space:normal;">${c}</th>`).join('')}</tr></thead><tbody>${filas.slice(1).map(f=>`<tr>${f.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      continue;
+    }
+    if (/^#{1,3}\s/.test(s)) { h += `<div class="cu-h">${cuInline(esc(s.replace(/^#+\s*/,'')))}</div>`; i++; continue; }
+    if (s.startsWith('>')) { h += `<div class="cu-tip">${cuInline(esc(s.replace(/^>\s*/,'')))}</div>`; i++; continue; }
+    const mb = raw.match(/^(\s*)([-•⁃*]|\d+\.)\s+(.*)$/);
+    if (mb) { const nivel = Math.min(3, Math.floor(mb[1].replace(/\t/g,'  ').length/2)); const num = /\d/.test(mb[2]);
+      h += `<div class="cu-li" style="margin-left:${nivel*18}px;"><span class="cu-b">${num?esc(mb[2]):'•'}</span><span>${cuInline(esc(mb[3]))}</span></div>`; i++; continue; }
+    h += `<div class="cu-p">${cuInline(esc(s))}</div>`; i++;
+  }
+  return h;
+}
+// Calculadora de equivalencia de glifosatos (dentro de la nota)
+const CU_GLIFOS = [['Rango 480 SL / Roundup 48 (isopropilamina)',356,'L'],['Rango 75 WG (monoamónica)',680,'kg'],['Rango Full / Credit Full / Roundup Full II (potásica)',540,'L'],['Roundup FG / Faena FG (monoamónica)',720,'kg'],['Touchdown IQ (potásica)',506,'L'],['Roundup Platinum / Panzer Gold',480,'L']];
+function cuCalcGlifosatoHTML() {
+  return `<div class="cu-calc"><div style="font-weight:800;margin-bottom:6px;">🧮 Calculadora de equivalencia</div>
+    <div class="row" style="gap:8px;"><span class="small">Dosis de Rango 480 (L/ha)</span><input id="cu-gl-d" type="number" step="0.5" value="5" style="width:90px;" oninput="cuCalcGlifosato()"></div>
+    <div id="cu-gl-out" style="margin-top:8px;">${cuCalcGlifosatoFilas(5)}</div></div>`;
+}
+function cuCalcGlifosatoFilas(d) { const ea = d*356; return CU_GLIFOS.map(([n,c,u])=>`<div class="row" style="justify-content:space-between;border-bottom:1px dashed var(--border);padding:4px 0;"><span class="small">${n}</span><b>${nf(ea/c,2)} ${u}/ha</b></div>`).join('') + `<div class="small muted" style="margin-top:4px;">${nf(ea)} g de ácido equivalente por hectárea</div>`; }
+function cuCalcGlifosato() { const d = parseFloat(el('cu-gl-d').value)||0; el('cu-gl-out').innerHTML = cuCalcGlifosatoFilas(d); }
+
+// ---------- Página ----------
+async function cuaderno() {
+  if (!esAdmin()) return irA(ROL_INFO[miRol()].nav[0]);
+  el('content').innerHTML = `<div class="loading"><div class="spinner"></div>Abriendo cuaderno…</div>`;
+  await cuCargar(); cuPintar();
+}
+function cuCuerpoHTML() {
+  const q = CU_V.q.trim();
+  if (q) return cuBusquedaHTML(q);
+  if (CU_V.vista === 'carpeta' && CU.carpetas.some(c=>c.id===CU_V.carpeta)) return cuCarpetaHTML(CU_V.carpeta);
+  CU_V.vista = 'inicio'; return cuPendientesHTML(true) + cuPorLeerHTML() + cuCarpetasHTML();
+}
+function cuPintar() {
+  if (PAGE !== 'cuaderno') return;
+  const cuerpo = cuCuerpoHTML();
+  const prevTxt = el('cu-txt')?.value || '';
+  el('content').innerHTML = `${cuNuevaHTML()}
+  <div class="row" style="margin-bottom:14px;"><input id="cu-q" placeholder="🔎 Buscar en todas las notas…" value="${esc(CU_V.q)}" oninput="CU_V.q=this.value;cuPintarCuerpo()" style="flex:1;min-width:200px;"></div>
+  <div id="cu-body">${cuerpo}</div>`;
+  if (prevTxt && el('cu-txt')) el('cu-txt').value = prevTxt;
+  cuPreviewDestino();
+}
+function cuPintarCuerpo() { const b = el('cu-body'); if (!b) return cuPintar(); b.innerHTML = cuCuerpoHTML(); }
+
+function cuNuevaHTML() {
+  const pend = CU_V.tipo === 'pendiente';
+  return `<div class="card"><div class="card-header" style="margin-bottom:10px;"><div class="card-title">✍️ Anotar</div>
+      <div class="seg"><button class="${!pend?'on':''}" onclick="CU_V.tipo='nota';cuPintar()">📝 Nota</button><button class="${pend?'on':''}" onclick="CU_V.tipo='pendiente';cuPintar()">☑️ Pendiente</button></div></div>
+    <textarea id="cu-txt" rows="${pend?2:4}" placeholder="${pend?'¿Qué hay que hacer? Ej: Comprar sulfato de amonio para la aplicación de glifosato':'La primera línea es el título. Ej:\nVisita cerezos La Tuna\n- Santina con poco pajizo, revisar despunte'}" oninput="cuPreviewDestino()"></textarea>
+    <div class="row" style="margin-top:10px;">
+      <select id="cu-dest" class="sel" onchange="CU_V.destino=this.value;cuPreviewDestino()"><option value="auto">📂 Carpeta automática</option>${CU.carpetas.map(c=>`<option value="${c.id}" ${CU_V.destino===c.id?'selected':''}>${c.icono} ${esc(c.nombre)}</option>`).join('')}</select>
+      ${pend?`<label style="margin:0;display:flex;align-items:center;gap:6px;">Para el <input id="cu-lim" type="date" style="width:auto;height:34px;padding:0 8px;"></label>`:''}
+      <span id="cu-prev" class="small muted"></span><span class="spacer"></span>
+      <button class="tbtn tbtn-primary" onclick="cuAgregar()">Guardar</button></div></div>`;
+}
+function cuPreviewDestino() {
+  const p = el('cu-prev'); const t = el('cu-txt'); if (!p || !t) return;
+  if (el('cu-dest')) el('cu-dest').value = CU_V.destino;
+  if (CU_V.destino !== 'auto' || !t.value.trim()) { p.textContent = ''; return; }
+  const { titulo, texto } = cuSepararTitulo(t.value); const c = cuClasificar(titulo, texto);
+  p.innerHTML = `Irá a <b>${c.icono} ${esc(c.nombre)}</b>`;
+}
+async function cuAgregar() {
+  const txt = el('cu-txt').value; if (!txt.trim()) return toast('Escribe algo primero');
+  const { titulo, texto } = cuSepararTitulo(txt);
+  const auto = CU_V.destino === 'auto'; const c = auto ? cuClasificar(titulo, texto) : cuCarpeta(CU_V.destino);
+  const hoy = ymd(hoyLocal());
+  const n = { id: cuId(), carpeta: c.id, titulo, texto, pendiente: CU_V.tipo==='pendiente', hecho: false, limite: el('cu-lim')?.value||'', fijada: false, auto, creada: hoy, editada: hoy };
+  CU.notas.unshift(n);
+  await cuGuardar(`✅ Guardada en ${c.icono} ${c.nombre}`);
+  el('cu-txt').value = '';
+  if (!n.pendiente) CU_V.abiertas.add(n.id);
+  cuPintar();
+}
+
+// ---------- Pendientes ----------
+function cuPendientesAbiertos() {
+  return (CU?.notas||[]).filter(n=>n.pendiente && !n.hecho).sort((a,b)=>(a.limite||'9999').localeCompare(b.limite||'9999') || (b.creada||'').localeCompare(a.creada||''));
+}
+function cuLimiteHTML(n) {
+  if (!n.limite) return ''; const d = diffDays(n.limite, ymd(hoyLocal()));
+  const cls = d < 0 ? 'tb-red' : d <= 7 ? 'tb-amber' : 'tb-gray';
+  return `<span class="tbadge ${cls}">${d<0?'atrasado · ':''}${fechaCorta(n.limite)}</span>`;
+}
+function cuPendRowHTML(n, conCarpeta=true) {
+  const c = cuCarpeta(n.carpeta);
+  return `<div class="cu-pend"><div class="cu-chk ${n.hecho?'on':''}" onclick="cuTogglePend('${n.id}')">${n.hecho?'✓':''}</div>
+    <div style="flex:1;min-width:0;"><div style="${n.hecho?'text-decoration:line-through;color:var(--text3);':'font-weight:600;'}">${esc(n.titulo)}</div>
+      ${n.texto?`<div class="small muted">${esc(n.texto).slice(0,160)}</div>`:''}
+      <div class="row" style="gap:6px;margin-top:3px;">${cuLimiteHTML(n)}${conCarpeta?`<span class="small muted">${c.icono} ${esc(c.nombre)}</span>`:''}</div></div>
+    <button class="tbtn tbtn-sm" title="Editar" onclick="cuEditar('${n.id}')">✏️</button></div>`;
+}
+function cuPendientesHTML(enCuaderno) {
+  const ab = cuPendientesAbiertos();
+  const hechos = (CU?.notas||[]).filter(n=>n.pendiente && n.hecho).sort((a,b)=>(b.editada||'').localeCompare(a.editada||''));
+  return `<div class="card"><div class="card-header"><div class="card-title">☑️ Pendientes <span class="tbadge tb-amber">${ab.length}</span></div>
+      ${hechos.length?`<button class="tbtn tbtn-sm" onclick="CU_V.hechosAbiertos=!CU_V.hechosAbiertos;cuPintar()">${CU_V.hechosAbiertos?'Ocultar':'Ver'} hechos (${hechos.length})</button>`:''}</div>
+    ${ab.length ? ab.map(n=>cuPendRowHTML(n)).join('') : '<div class="empty">Sin pendientes 🎉</div>'}
+    ${enCuaderno && CU_V.hechosAbiertos ? `<div class="section-title" style="margin-top:12px;">Hechos</div>${hechos.map(n=>cuPendRowHTML(n)).join('')}` : ''}</div>`;
+}
+async function cuTogglePend(id) {
+  const n = CU.notas.find(x=>x.id===id); if (!n) return;
+  n.hecho = !n.hecho; n.editada = ymd(hoyLocal());
+  await cuGuardar(n.hecho ? '✅ Pendiente hecho' : '↩️ Pendiente reabierto');
+  if (PAGE === 'cuaderno') cuPintar(); else cuRefrescarInicio();
+}
+
+// ---------- Carpetas ----------
+function cuCarpetasHTML() {
+  const cnt = id => CU.notas.filter(n=>n.carpeta===id && !n.pendiente).length;
+  const pl = id => CU.notas.filter(n=>n.carpeta===id && !n.pendiente && n.porLeer).length;
+  const sinOrden = CU.notas.filter(n=>n.carpeta===cuGeneral().id && !n.pendiente).length;
+  return `<div class="row" style="margin:4px 0 10px;"><div class="section-title" style="margin:0;">📂 Carpetas</div><span class="spacer"></span>
+      <button class="tbtn tbtn-sm" onclick="cuReordenar()" title="Vuelve a ordenar las notas que no moviste a mano">🔄 Ordenar automáticamente</button>
+      <button class="tbtn tbtn-sm" onclick="cuEditarCarpeta()">➕ Carpeta</button></div>
+    <div class="cu-fold">${CU.carpetas.map(c=>`<div class="cu-f" onclick="CU_V.vista='carpeta';CU_V.carpeta='${c.id}';cuPintar();el('content').scrollTop=0;">
+      <div class="fi">${c.icono}</div><div class="fn">${esc(c.nombre)}</div><div class="fc">${cnt(c.id)} nota${cnt(c.id)===1?'':'s'}${pl(c.id)?` · <b style="color:var(--blue);">📖 ${pl(c.id)} por leer</b>`:''}</div></div>`).join('')}</div>
+    ${sinOrden?`<div class="src-note">Las notas que no calzan con ningún tema quedan en 📌 General. Agrega palabras clave a una carpeta y presiona "Ordenar automáticamente".</div>`:''}`;
+}
+function cuNotaHTML(n, mostrarCarpeta=false) {
+  const ab = CU_V.abiertas.has(n.id); const c = cuCarpeta(n.carpeta);
+  return `<div class="cu-n" id="cun-${n.id}"><div class="cu-nh" onclick="cuAbrir('${n.id}')">
+      <span style="font-size:13px;color:var(--text3);">${ab?'▾':'▸'}</span>
+      <div style="flex:1;min-width:0;"><div style="font-weight:800;">${n.fijada?'📌 ':''}${esc(n.titulo)} ${n.porLeer?'<span class="tbadge tb-blue">📖 Por leer</span>':''}</div>
+        <div class="small muted">${mostrarCarpeta?`${c.icono} ${esc(c.nombre)} · `:''}${n.editada?fechaCorta(n.editada)+' '+n.editada.slice(0,4):''}</div></div></div>
+    ${ab?`<div class="cu-nb">${n.texto?cuMD(n.texto):'<div class="muted small">Sin detalle</div>'}
+      <div class="row" style="margin-top:12px;gap:6px;">${n.porLeer?`<button class="tbtn tbtn-sm tbtn-primary" onclick="cuLeida('${n.id}')">✅ Marcar leída</button>`:`<button class="tbtn tbtn-sm" onclick="cuLeida('${n.id}')">📖 Volver a por leer</button>`}<button class="tbtn tbtn-sm" onclick="cuEditar('${n.id}')">✏️ Editar</button>
+        <select class="sel" style="height:28px;font-size:12px;" onchange="cuMover('${n.id}',this.value)"><option value="">📂 Mover a…</option>${CU.carpetas.filter(x=>x.id!==n.carpeta).map(x=>`<option value="${x.id}">${x.icono} ${esc(x.nombre)}</option>`).join('')}</select>
+        <button class="tbtn tbtn-sm" onclick="cuFijar('${n.id}')">${n.fijada?'Desfijar':'📌 Fijar'}</button>
+        <span class="spacer"></span><button class="tbtn tbtn-sm" style="color:var(--red);" onclick="cuBorrar('${n.id}')">🗑️</button></div></div>`:''}</div>`;
+}
+function cuOrdenNotas(a, b) { return (b.fijada?1:0)-(a.fijada?1:0) || (b.editada||'').localeCompare(a.editada||''); }
+function cuCarpetaHTML(id) {
+  const c = cuCarpeta(id);
+  const ns = CU.notas.filter(n=>n.carpeta===id && !n.pendiente).sort(cuOrdenNotas);
+  const ps = CU.notas.filter(n=>n.carpeta===id && n.pendiente && !n.hecho);
+  return `<div class="row" style="margin-bottom:12px;"><button class="tbtn tbtn-sm" onclick="CU_V.vista='inicio';cuPintar()">← Carpetas</button>
+      <div style="font-size:18px;font-weight:800;">${c.icono} ${esc(c.nombre)}</div><span class="spacer"></span>
+      ${ns.length?`<button class="tbtn tbtn-sm" onclick="cuRepasar('${id}')">🎲 Repasar un dato</button>`:''}
+      <button class="tbtn tbtn-sm" onclick="cuTodas('${id}')">${ns.every(n=>CU_V.abiertas.has(n.id))&&ns.length?'Cerrar todas':'Abrir todas'}</button>
+      <button class="tbtn tbtn-sm" onclick="cuEditarCarpeta('${id}')">⚙️ Carpeta</button></div>
+    <div id="cu-repaso"></div>
+    ${ps.length?`<div class="card" style="padding:12px 16px;"><div class="small" style="font-weight:800;margin-bottom:4px;">☑️ Pendientes de esta carpeta</div>${ps.map(n=>cuPendRowHTML(n,false)).join('')}</div>`:''}
+    ${ns.length ? ns.map(n=>cuNotaHTML(n)).join('') : '<div class="empty">Carpeta vacía. Anota arriba y elige esta carpeta, o deja que se ordene sola.</div>'}`;
+}
+function cuBusquedaHTML(q) {
+  const k = cuNorm(q).split(/\s+/).filter(Boolean);
+  const ns = CU.notas.filter(n=>{ const t = cuNorm(n.titulo+' '+n.texto+' '+cuCarpeta(n.carpeta).nombre); return k.every(w=>t.includes(w)); }).sort(cuOrdenNotas);
+  return `<div class="section-title">${ns.length} resultado${ns.length===1?'':'s'} para "${esc(q)}"</div>
+    ${ns.map(n=>n.pendiente?`<div class="card" style="padding:8px 14px;">${cuPendRowHTML(n)}</div>`:cuNotaHTML(n,true)).join('') || '<div class="empty">Nada encontrado</div>'}`;
+}
+function cuAbrir(id) { CU_V.abiertas.has(id) ? CU_V.abiertas.delete(id) : CU_V.abiertas.add(id); cuPintar(); }
+function cuTodas(id) { const ns = CU.notas.filter(n=>n.carpeta===id && !n.pendiente); const todas = ns.every(n=>CU_V.abiertas.has(n.id)); ns.forEach(n=>todas?CU_V.abiertas.delete(n.id):CU_V.abiertas.add(n.id)); cuPintar(); }
+function cuRepasar(id) {
+  const lineas = [];
+  CU.notas.filter(n=>n.carpeta===id && !n.pendiente).forEach(n=>String(n.texto||'').split('\n').forEach(l=>{ const m = l.match(/^\s*(?:[-•⁃*]|\d+\.|>)\s+(.{25,})$/); if (m) lineas.push({ t: m[1], n }); }));
+  if (!lineas.length) return;
+  const x = lineas[Math.floor(Math.random()*lineas.length)];
+  el('cu-repaso').innerHTML = `<div class="alert a-green"><span>🎲</span><div style="flex:1;"><div class="alert-title">${esc(x.n.titulo)}</div>${cuInline(esc(x.t))}
+    <div class="row" style="margin-top:8px;"><button class="tbtn tbtn-sm" onclick="cuRepasar('${id}')">Otro dato</button><button class="tbtn tbtn-sm" onclick="CU_V.abiertas.add('${x.n.id}');cuPintar()">Abrir nota</button></div></div></div>`;
+}
+
+// ---------- Editar / mover / borrar ----------
+function cuEditar(id) {
+  const n = CU.notas.find(x=>x.id===id); if (!n) return;
+  showModal(n.pendiente?'✏️ Pendiente':'✏️ Nota', `
+    <label>Título</label><input id="cue-t" value="${esc(n.titulo)}">
+    <label style="margin-top:10px;">Detalle</label><textarea id="cue-x" rows="${n.pendiente?3:14}" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;">${esc(n.texto)}</textarea>
+    <div class="hint">Formato: "## Subtítulo", "- punto", "  - sub-punto", "**negrita**", "> 💡 dato clave", tablas con | columnas |.</div>
+    <div class="row" style="margin-top:10px;">
+      <div><label>Carpeta</label><select id="cue-c" class="sel"><option value="auto">📂 Automática</option>${CU.carpetas.map(c=>`<option value="${c.id}" ${c.id===n.carpeta&&!n.auto?'selected':''}>${c.icono} ${esc(c.nombre)}</option>`).join('')}</select></div>
+      <div><label>Tipo</label><select id="cue-p" class="sel"><option value="0" ${!n.pendiente?'selected':''}>📝 Nota</option><option value="1" ${n.pendiente?'selected':''}>☑️ Pendiente</option></select></div>
+      <div><label>Para el (pendientes)</label><input id="cue-l" type="date" value="${n.limite||''}" style="height:34px;padding:0 8px;"></div>
+    </div>
+    <div class="row" style="margin-top:14px;"><button class="tbtn tbtn-sm" style="color:var(--red);" onclick="this.closest('.modal-overlay').remove();cuBorrar('${n.id}')">🗑️ Eliminar</button></div>`,
+  async()=>{
+    n.titulo = el('cue-t').value.trim() || 'Nota sin título'; n.texto = el('cue-x').value;
+    const dest = el('cue-c').value; n.auto = dest === 'auto'; n.carpeta = n.auto ? cuClasificar(n.titulo, n.texto).id : dest;
+    n.pendiente = el('cue-p').value === '1'; n.limite = el('cue-l').value || ''; n.editada = ymd(hoyLocal());
+    await cuGuardar(`✅ Guardada en ${cuCarpeta(n.carpeta).icono} ${cuCarpeta(n.carpeta).nombre}`);
+    PAGE === 'cuaderno' ? cuPintar() : cuRefrescarInicio();
+  });
+}
+async function cuMover(id, dest) { if (!dest) return; const n = CU.notas.find(x=>x.id===id); n.carpeta = dest; n.auto = false; n.editada = ymd(hoyLocal()); await cuGuardar(`📂 Movida a ${cuCarpeta(dest).nombre}`); cuPintar(); }
+async function cuFijar(id) { const n = CU.notas.find(x=>x.id===id); n.fijada = !n.fijada; await cuGuardar(); cuPintar(); }
+async function cuBorrar(id) {
+  const n = CU.notas.find(x=>x.id===id); if (!n || !confirm(`¿Eliminar "${n.titulo}"? No se puede deshacer.`)) return;
+  CU.notas = CU.notas.filter(x=>x.id!==id); await cuGuardar('🗑️ Eliminada');
+  PAGE === 'cuaderno' ? cuPintar() : cuRefrescarInicio();
+}
+async function cuReordenar() {
+  let movidas = 0;
+  CU.notas.forEach(n=>{ if (!n.auto) return; const c = cuClasificar(n.titulo, n.texto); if (c.id !== n.carpeta) { n.carpeta = c.id; movidas++; } });
+  if (movidas) await cuGuardar(`🔄 ${movidas} nota${movidas===1?'':'s'} reordenada${movidas===1?'':'s'}`); else toast('Todo está en su carpeta');
+  cuPintar();
+}
+const CU_ICONOS = ['📁','📌','🌿','🍒','🍇','🍎','🍐','🫐','💧','🚜','🐄','🌳','🧪','🐛','🍄','💰','👷','📈','🌦️','🛠️','📚','🏡'];
+function cuEditarCarpeta(id) {
+  const c = id ? cuCarpeta(id) : { id: '', nombre: '', icono: '📁', claves: '' };
+  const esGeneral = c.id === 'pendientes_gen';
+  showModal(id ? '⚙️ Carpeta' : '➕ Nueva carpeta', `
+    <label>Nombre</label><input id="cuc-n" value="${esc(c.nombre)}" placeholder="Ej: Manzanos">
+    <label style="margin-top:10px;">Ícono</label><div class="chips" id="cuc-i">${CU_ICONOS.map(i=>`<div class="chip ${i===c.icono?'on':''}" style="padding:6px 10px;font-size:18px;" onclick="document.querySelectorAll('#cuc-i .chip').forEach(x=>x.classList.remove('on'));this.classList.add('on')">${i}</div>`).join('')}</div>
+    ${esGeneral?'<div class="hint" style="margin-top:10px;">Esta carpeta recibe las notas que no calzan con ningún tema.</div>':`
+    <label style="margin-top:10px;">Palabras clave (separadas por coma)</label><textarea id="cuc-k" rows="4" placeholder="manzano, fuji, gala, granny, russet, golpe de sol">${esc(c.claves||'')}</textarea>
+    <div class="hint">Si una nota nueva menciona estas palabras, se guarda sola en esta carpeta. Basta con el comienzo de la palabra (ej: "herbicid").</div>`}
+    ${id && !esGeneral?`<div class="row" style="margin-top:14px;"><button class="tbtn tbtn-sm" style="color:var(--red);" onclick="this.closest('.modal-overlay').remove();cuBorrarCarpeta('${id}')">🗑️ Eliminar carpeta</button></div>`:''}`,
+  async()=>{
+    const nombre = el('cuc-n').value.trim(); if (!nombre) { toast('Ponle nombre'); throw new Error('sin nombre'); }
+    const icono = document.querySelector('#cuc-i .chip.on')?.textContent || '📁';
+    const claves = el('cuc-k') ? el('cuc-k').value : c.claves;
+    if (id) Object.assign(c, { nombre, icono, claves }); else CU.carpetas.push({ id: 'c' + cuId(), nombre, icono, claves });
+    await cuGuardar('✅ Carpeta guardada');
+    if (!id) { CU_V.vista = 'inicio'; }
+    cuPintar();
+  });
+}
+async function cuBorrarCarpeta(id) {
+  const c = cuCarpeta(id); const n = CU.notas.filter(x=>x.carpeta===id).length;
+  if (!confirm(`¿Eliminar la carpeta "${c.nombre}"?${n?` Sus ${n} notas pasan a 📌 General.`:''}`)) return;
+  CU.notas.forEach(x=>{ if (x.carpeta===id) { x.carpeta = cuGeneral().id; x.auto = true; } });
+  CU.carpetas = CU.carpetas.filter(x=>x.id!==id); CU_V.vista = 'inicio';
+  await cuGuardar('🗑️ Carpeta eliminada'); cuPintar();
+}
+
+// ---------- Tarjeta de pendientes en Inicio ----------
+function cuInicioCardHTML() {
+  const ab = cuPendientesAbiertos();
+  return `<div class="card" id="cu-inicio"><div class="card-header" style="margin-bottom:8px;"><div class="card-title">☑️ Mis pendientes ${ab.length?`<span class="tbadge tb-amber">${ab.length}</span>`:''}</div><button class="tbtn tbtn-sm" onclick="irA('cuaderno')">📓 Cuaderno →</button></div>
+    ${ab.slice(0,6).map(n=>cuPendRowHTML(n)).join('') || '<div class="empty" style="padding:6px 0;">Sin pendientes 🎉</div>'}
+    ${ab.length>6?`<div class="small muted" style="margin-top:6px;">y ${ab.length-6} más en el cuaderno</div>`:''}
+    ${cuPorLeer().length?`<div class="row" style="margin-top:10px;padding:9px 12px;background:var(--blue-bg);border-radius:10px;cursor:pointer;" onclick="irA('cuaderno')"><span>📖</span><b style="color:var(--blue);">${cuPorLeer().length} notas técnicas por leer</b><span class="spacer"></span><span class="small" style="color:var(--blue);">Leer →</span></div>`:''}
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap;"><input id="cu-ini-txt" placeholder="Agregar pendiente…" onkeydown="if(event.key==='Enter')cuAgregarDesdeInicio()"><button class="tbtn tbtn-primary" onclick="cuAgregarDesdeInicio()">＋</button></div></div>`;
+}
+async function cuAgregarDesdeInicio() {
+  const v = el('cu-ini-txt').value.trim(); if (!v) return;
+  const c = cuClasificar(v, ''); const hoy = ymd(hoyLocal());
+  CU.notas.unshift({ id: cuId(), carpeta: c.id, titulo: v.slice(0,140), texto: '', pendiente: true, hecho: false, limite: '', fijada: false, auto: true, creada: hoy, editada: hoy });
+  await cuGuardar(`✅ Pendiente en ${c.icono} ${c.nombre}`); cuRefrescarInicio();
+}
+function cuRefrescarInicio() { const b = el('cu-inicio'); if (b) b.outerHTML = cuInicioCardHTML(); }
+async function cuInicioMontar() {
+  if (!esAdmin()) return;
+  await cuCargar(); if (PAGE !== 'inicio' || el('cu-inicio')) return;
+  const ref = el('content').firstElementChild;
+  ref ? ref.insertAdjacentHTML('afterend', cuInicioCardHTML()) : el('content').insertAdjacentHTML('afterbegin', cuInicioCardHTML());
+}
+
+// ---------- Notas por leer ----------
+function cuPorLeer() { return (CU?.notas||[]).filter(n=>n.porLeer && !n.pendiente); }
+function cuPorLeerHTML() {
+  const ns = cuPorLeer(); if (!ns.length) return '';
+  const grupos = {}; ns.forEach(n=>{ (grupos[n.carpeta] = grupos[n.carpeta] || []).push(n); });
+  return `<div class="card"><div class="card-header" style="margin-bottom:8px;"><div class="card-title">📖 Por leer <span class="tbadge tb-blue">${ns.length}</span></div><span class="small muted">Toca una nota para abrirla</span></div>
+    ${Object.entries(grupos).map(([cid, l])=>{ const c = cuCarpeta(cid); return `<div class="small" style="font-weight:800;margin:10px 0 4px;">${c.icono} ${esc(c.nombre)}</div>`
+      + l.map(n=>`<div class="cu-pend" style="cursor:pointer;" onclick="cuIrANota('${n.id}')"><span style="color:var(--blue);">📖</span><div style="flex:1;">${esc(n.titulo)}</div><span class="small muted">→</span></div>`).join(''); }).join('')}</div>`;
+}
+function cuIrANota(id) {
+  const n = CU.notas.find(x=>x.id===id); if (!n) return;
+  CU_V.q = ''; CU_V.vista = 'carpeta'; CU_V.carpeta = n.carpeta; CU_V.abiertas.add(id); cuPintar();
+  setTimeout(()=>el('cun-'+id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+}
+async function cuLeida(id) {
+  const n = CU.notas.find(x=>x.id===id); if (!n) return;
+  n.porLeer = !n.porLeer;
+  await cuGuardar(n.porLeer ? '📖 Marcada por leer' : '✅ Marcada como leída');
+  if (!n.porLeer) CU_V.abiertas.delete(id);
+  cuPintar();
+}
+
 async function init(){
   const saved=localStorage.getItem('sb_session');
   if(!saved){showLogin();return;}
