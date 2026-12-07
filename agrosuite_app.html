@@ -4637,7 +4637,7 @@ const CU_SEED_V2_NOTAS = [
 - Trichoderma atroviride + Bacillus subtilis en poda (otoño-invierno) contra hongos de madera y cáncer bacterial: 78,5% de recuperación de Trichoderma incluso tras helada de −4 °C (Molina, 2024).` },
 
 { carpeta: 'cerezos', titulo: 'Cerezo · Fertilización por balance (precosecha y postcosecha)', texto:
-`> Fuente: Guía Técnica, Clases 5 y 10 (Pino) y Bloque II (Ortega). Programa **por cuartel**, con análisis real, sin recetas.
+`> Fuente: Guía Técnica, Clases 5 y 10 (C. Pino). **Valores de Pino como referencia**; Ortega (Bloque II) solo como dato secundario. Programa **por cuartel**, con análisis real, sin recetas.
 
 ## Lógica
 - El cerezo **florece antes de tener hoja**: toda la floración depende de las reservas de la postcosecha anterior.
@@ -4645,13 +4645,15 @@ const CU_SEED_V2_NOTAS = [
 - N: Demanda − Suministro del suelo. Si el suministro cubre la demanda, **no aplicar N** y usar solo inhibidor de nitrificación.
 - P, K, Mg: si el suelo está bajo el nivel crítico → **construcción** (demanda completa); si está sobre → **mantención** (extracción = mitad de la demanda).
 
-## Factores de demanda
-| Elemento | Guía cerezo (Pino) | Revisado (Ortega) |
-| N | 6 kg/t | ~4 kg/t (la fruta extrae ~1,7) |
-| P₂O₅ | 2 kg/t | — |
-| K₂O | 8 kg/t | ~4 kg/t (la fruta extrae ~2,7) |
-| Mg | ~20% de la demanda de K | — |
-| Ca | 1 kg/t | la fruta extrae ~0,1 kg/t |
+## Factores de demanda (Pino)
+| Elemento | Demanda por tonelada estimada |
+| N | **6 kg/t** |
+| P₂O₅ | **2 kg/t** |
+| K₂O | **8 kg/t** |
+| Mg | **~20% de la demanda de K** |
+| Ca | **1 kg/t** |
+- Pino usa el rango alto de literatura como margen de seguridad.
+- Dato secundario (Ortega): propone ~4 kg/t de N y de K₂O; la fruta sola extrae ~1,7 kg N y ~2,7 kg K₂O por tonelada.
 
 ## Parcialización del N
 - Variedades tempranas (cosecha oct-nov): **30% precosecha / 70% postcosecha**.
@@ -4794,9 +4796,9 @@ const CU_SEED_V2_NOTAS = [
 - Variedades con manejo ya resuelto: Tip Top, Royal Reinier, Reinier temprana, Cherry Glow, Black Pearl, Black Rock.
 - Flujo de caja: modelar años de frío alto y bajo y mirar las colas, no el promedio.
 
-## Divergencia real entre especialistas
-- Ortega (suelo): **importa más la concentración que la relación** entre cationes; nunca se ha demostrado que la "relación perfecta" suba rendimiento.
-- Pino (cerezo): trabaja con saturaciones objetivo Ca 65–75%, Mg 10–15%, K 3–7%, Ca:Mg 5–6:1.
+## Relación entre cationes (se usa el criterio de Pino)
+- **Pino (cerezo): saturaciones objetivo Ca 65–75%, Mg 10–15%, K 3–7%, Ca:Mg 5–6:1** (a 10:1 corregir Mg).
+- Dato secundario: Ortega (suelo) opina que importa más la concentración absoluta que la relación.
 
 ## Datos de sistema de riego (proveedor, útiles en general)
 - Una variación de presión de **0,4 bar cambia ±15–16% el agua aplicada** (gotero de 2 L/h pasa a ~1,68 L/h). Sin aforo, ningún cálculo de dosis por hectárea es válido.
@@ -4897,7 +4899,7 @@ const CU_SEED_V2_NOTAS = [
 
 // ======================= SUELOS =======================
 { carpeta: 'suelos', titulo: 'Suelo · Muestreo correcto y niveles de interpretación', texto:
-`> Fuentes: Guía Técnica Bloque II Clase 1 (R. Ortega), Centro de Pomáceas U. de Talca (V. Lepe) y J. Hirzel (INIA).
+`> Fuentes: Guía Técnica (C. Pino como referencia principal; R. Ortega, Bloque II), Centro de Pomáceas U. de Talca (V. Lepe) y J. Hirzel (INIA).
 
 ## Cómo muestrear
 - Unidad homogénea (textura, pendiente, manejo), **máximo 10 ha** por muestra.
@@ -4911,10 +4913,12 @@ const CU_SEED_V2_NOTAS = [
 
 ## Niveles de referencia
 | Parámetro | Referencia |
-| P Olsen | crítico ~20 ppm; banda 20–30; aceptable hasta ~40; **nunca más de 50** (se pierde a cursos de agua) |
-| K extractable | 200–250 ppm (250 en goteo) |
-| Calcio | idealmente 1.000–2.000 ppm |
-| Cobre | más de 10 ppm alto; más de 50 ppm potencialmente tóxico |
+| P Olsen | **Pino: ideal 30 ppm** (Ortega: crítico ~20, banda 20–30); **nunca más de 50** (se pierde a cursos de agua) |
+| K disponible | **Pino: 250 ppm**; no aplicar K sobre 300 (Ortega: 200–250) |
+| Calcio | **Pino: ~10 cmol/kg** (65–75% de saturación) |
+| Magnesio | **Pino: ≥2 cmol/kg** (mínimo 1) |
+| Boro | **Pino: al menos 1 ppm** |
+| Cobre | **Pino: idealmente ≤1 ppm**; más de 10 ppm alto; más de 50 ppm potencialmente tóxico |
 | CE pasta | hasta ~2 dS/m para la mayoría de los frutales |
 | Densidad aparente | ideal menos de 1,4; 1,6 restrictiva; 1,75 totalmente restrictiva |
 | Compactación | más de 150 psi problemática; más de 300 psi impenetrable |
@@ -4934,11 +4938,12 @@ const CU_SEED_V2_NOTAS = [
 | Saturación Ca / Mg / K sobre CIC | 60–65 / 12–15 / 2–3% | 55–65 / 10–15 / 3–4% |
 | Zn / B / Cu | 0,8–1,5 / 0,8–1,5 / 0,5–1,0 mg/kg | 1–2 / 1–2 / 0,5–1,0 mg/kg |
 
-## Relaciones (enfoque tradicional)
+## Relaciones (criterio de Pino)
+- Saturación objetivo en cerezo: **Ca 65–75%, Mg 10–15%, K 3–7%; Ca:Mg 5–6:1**.
 - Ca/Mg ~5 normal; más de 10 riesgo de deficiencia de Mg.
 - K/Mg 0,2–0,3 normal; menos de 0,1 riesgo de deficiencia de K; más de 0,5 riesgo de Mg.
 - Saturación de bases adecuada 70–80%.
-- Ojo: Ortega sostiene que importa más la concentración absoluta que la relación.
+- Dato secundario: Ortega sostiene que importa más la concentración absoluta que la relación.
 
 ## Errores
 - No ajustar el nivel crítico por textura.
@@ -5279,6 +5284,13 @@ function cuMigrar(c) {
     const tit = new Set(c.notas.map(n=>n.titulo));
     CU_SEED_V2_NOTAS.forEach(n=>{ if (!tit.has(n.titulo)) c.notas.push(cuNotaNueva(n, { porLeer: true, auto: false })); });
     c.v = 2; cambio = true;
+  }
+  if (c.v < 3) {
+    // v3: prioridad a los valores de C. Pino donde los especialistas no coinciden
+    const tit = ['Cerezo · Fertilización por balance (precosecha y postcosecha)', 'Anexo · Criterio del experto y advertencias de productos', 'Suelo · Muestreo correcto y niveles de interpretación'];
+    tit.forEach(t=>{ const n = c.notas.find(x=>x.titulo===t); const nuevo = CU_SEED_V2_NOTAS.find(x=>x.titulo===t);
+      if (n && nuevo && n.editada===n.creada && n.texto!==nuevo.texto) { n.texto = nuevo.texto; n.porLeer = true; } });
+    c.v = 3; cambio = true;
   }
   return cambio;
 }
