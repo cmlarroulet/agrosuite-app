@@ -1761,7 +1761,7 @@ async function editProd(cuartel_id, year) {
 // AJUSTES
 // ================================================================
 let AJ_TAB = 'temporadas';
-const AJ_TABS = [['temporadas','📅 Temporadas y modelos'],['alertas','🔔 Alertas'],['estaciones','📡 Estaciones'],['campos','🗺️ Campos y cuarteles'],['usuarios','👥 Usuarios y perfiles'],['exportar','📤 Exportar']];
+const AJ_TABS = [['temporadas','📅 Temporadas y modelos'],['alertas','🔔 Alertas'],['estaciones','📡 Estaciones'],['campos','🗺️ Campos y cuarteles'],['usuarios','👥 Usuarios y perfiles'],['fertilizantes','🧂 Fertilizantes'],['exportar','📤 Exportar']];
 function ajTabsVisibles() {
   return AJ_TABS.filter(([k])=> esAdmin() ? true : k==='usuarios' ? true : (k==='temporadas'||k==='alertas') ? puedeVer('clima') : k==='exportar' ? miRol()==='Gerente Agrícola' : false);
 }
@@ -2653,7 +2653,7 @@ function regNuevo(tipo) {
   REG = { tipo: ti?.nombre||null, categoria: ti?.categoria||null, campo_id: campo1?.id||null, sectores: [],
     personal: 'campo', n_personas: 1, nombres: '', contratista: '', costo: '',
     productos: [{producto:'', dosis:''}], mojamiento: '', maquinadas: 1, has_aplicadas: '',
-    trato_unidad: 'jornada', trato_valor: '', nutrientes: [{nutriente:'N', kg:''}], kgModo: 'sector',
+    trato_unidad: 'jornada', trato_valor: '', nutrientes: [{nutriente:'N', kg:''}], fertProds: [{producto: (typeof fertCatalogo==='function' ? fertCatalogo()[0]?.nombre : '') || 'Urea', kg:''}], kgModo: 'sector',
     horas: 6, fecha: ymd(hoyLocal()), fecha_fin: null, kgCosecha: {}, litros_maq: ti?.nombre==='Bomba espalda' ? 20 : ti?.nombre==='Barra herbicida' ? 400 : 2000, terminada: true, notas: '', editId: null, editTabla: null, srIds: [] };
 }
 function registrar() {
@@ -2728,12 +2728,14 @@ function pintarFormRegistro() {
         ${[['pl','$ por planta'],['ha','$ por hectárea'],['jornada','$ por jornada']].map(([k,l])=>`<div class="bigbtn ${REG.trato_unidad===k?'on':''}" onclick="REG.trato_unidad='${k}';pintarFormRegistro()">${l}</div>`).join('')}</div>
       <label>Valor del trato ($)</label><input class="big-input" type="text" inputmode="decimal" value="${REG.trato_valor}" oninput="REG.trato_valor=this.value;pintarResumenCosto()" placeholder="Ej: 120">
       <div id="rg-costo" class="small" style="margin-top:8px;"></div></div>`:''}
-    ${esFert?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Qué nutriente y cuántos kilos?</div>
-      ${REG.nutrientes.map((x,i)=>`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;">
-        <select class="big-input" style="flex:1;" onchange="REG.nutrientes[${i}].nutriente=this.value">${['N','P2O5','K2O','CaO','MgO','S','Zn','B','Fe','Mn'].map(o=>`<option ${x.nutriente===o?'selected':''}>${o}</option>`).join('')}</select>
-        <input class="big-input" style="flex:1;" type="text" inputmode="decimal" placeholder="kg" value="${x.kg}" oninput="REG.nutrientes[${i}].kg=this.value">
-        ${REG.nutrientes.length>1?`<button class="tbtn" onclick="REG.nutrientes.splice(${i},1);pintarFormRegistro()">✕</button>`:''}</div>`).join('')}
-      <button class="tbtn" style="height:44px;font-size:15px;margin-bottom:12px;" onclick="REG.nutrientes.push({nutriente:'K2O',kg:''});pintarFormRegistro()">➕ Otro nutriente</button>
+    ${esFert?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Qué producto y cuántos kilos?</div>
+      ${REG.fertProds.map((x,i)=>{ const enCat = !x.otro && fertCatalogo().some(p=>p.nombre===x.producto); return `<div class="row" style="flex-wrap:nowrap;margin-bottom:8px;">
+        <select class="big-input" style="flex:1.5;" onchange="regFertProd(${i},this.value)">${fertCatalogo().map(p=>`<option value="${esc(p.nombre)}" ${enCat&&x.producto===p.nombre?'selected':''}>${esc(p.nombre)}</option>`).join('')}<option value="__otro" ${!enCat?'selected':''}>Otro producto…</option></select>
+        <input class="big-input" style="flex:1;" type="text" inputmode="decimal" placeholder="kg" value="${x.kg}" oninput="REG.fertProds[${i}].kg=this.value;el('rg-nut').innerHTML=nutFertTexto()">
+        ${REG.fertProds.length>1?`<button class="tbtn" onclick="REG.fertProds.splice(${i},1);pintarFormRegistro()">✕</button>`:''}</div>
+        ${!enCat?`<input class="big-input" style="margin:-2px 0 10px;" placeholder="Nombre del producto" value="${esc(x.producto)}" oninput="REG.fertProds[${i}].producto=this.value;el('rg-nut').innerHTML=nutFertTexto()">`:''}`; }).join('')}
+      <button class="tbtn" style="height:44px;font-size:15px;margin-bottom:12px;" onclick="REG.fertProds.push({producto:fertCatalogo()[0]?.nombre||'',kg:''});pintarFormRegistro()">➕ Otro producto</button>
+      <div id="rg-nut" class="small" style="margin-bottom:12px;">${nutFertTexto()}</div>
       <div class="bigbtns"><div class="bigbtn ${REG.kgModo==='sector'?'on':''}" onclick="REG.kgModo='sector';pintarFormRegistro()">Kilos en CADA sector de riego</div>
         <div class="bigbtn ${REG.kgModo==='total'?'on':''}" onclick="REG.kgModo='total';pintarFormRegistro()">Kilos en TOTAL<br><span class="small">(se reparte por hectárea)</span></div></div></div>`:''}
     ${esRiego?`<div class="paso"><div class="paso-t"><span class="paso-n">${n++}</span>¿Cuántas horas regó cada sector de riego?</div>
@@ -2794,9 +2796,9 @@ async function guardarRegistro() {
     } else if (R.categoria==='fertilizacion' && R.srIds.length) {
       const srs = R.srIds.map(id=>SECTORES_RIEGO.find(x=>x.id===id)).filter(Boolean); const haTot = srs.reduce((a,x)=>a+(+x.has||0),0)||1;
       const filas = [];
-      R.nutrientes.filter(x=>parseFloat(x.kg)>0).forEach(x=>srs.forEach(sr=>filas.push({ campo_id: R.campo_id, sector_id: sr.id, cuartel_id: cuartelPrincipal(sr), fecha: R.fecha, nutriente: x.nutriente,
+      R.fertProds.filter(x=>parseFloat(x.kg)>0 && String(x.producto||'').trim()).forEach(x=>srs.forEach(sr=>filas.push({ campo_id: R.campo_id, sector_id: sr.id, cuartel_id: cuartelPrincipal(sr), fecha: R.fecha, nutriente: '', producto: String(x.producto).trim(),
         kg: R.kgModo==='sector' ? parseFloat(x.kg) : Math.round(parseFloat(x.kg)*(+sr.has||0)/haTot*100)/100, usuario_id: uid, notas: R.notas||null })));
-      if (!filas.length) throw new Error('Escribe los kilos');
+      if (!filas.length) throw new Error('Elige el producto y escribe los kilos');
       if (R.editId) { const f0 = {...filas[0]}; delete f0.usuario_id; await sb('PATCH', `fertilizaciones?id=eq.${R.editId}`, f0); if (filas.length>1) await sb('POST', 'fertilizaciones', filas.slice(1)); }
       else await sb('POST', 'fertilizaciones', filas);
     } else if (R.categoria==='riego') {
@@ -2807,9 +2809,9 @@ async function guardarRegistro() {
       if (!SCHEMA.ferts) throw new Error('Falta la migración de fertilización');
       const qs = R.sectores.map(id=>CUARTELES.find(x=>x.id===id)).filter(Boolean); const haTot = qs.reduce((s,q)=>s+(q.has||0),0)||1;
       const filas = [];
-      R.nutrientes.filter(x=>parseFloat(x.kg)>0).forEach(x=>qs.forEach(q=>filas.push({ campo_id: R.campo_id, cuartel_id: q.id, fecha: R.fecha, nutriente: x.nutriente,
+      R.fertProds.filter(x=>parseFloat(x.kg)>0 && String(x.producto||'').trim()).forEach(x=>qs.forEach(q=>filas.push({ campo_id: R.campo_id, cuartel_id: q.id, fecha: R.fecha, nutriente: '', producto: String(x.producto).trim(),
         kg: R.kgModo==='sector' ? parseFloat(x.kg) : Math.round(parseFloat(x.kg)*(q.has||0)/haTot*100)/100, usuario_id: uid, notas: R.notas||null })));
-      if (!filas.length) throw new Error('Escribe los kilos');
+      if (!filas.length) throw new Error('Elige el producto y escribe los kilos');
       if (R.editId) await sb('PATCH', `fertilizaciones?id=eq.${R.editId}`, filas[0]); else await sb('POST', 'fertilizaciones', filas);
     } else {
       const productos = R.categoria==='aplicacion' ? R.productos.filter(p=>p.producto).map(p=>({producto:p.producto, dosis:parseFloat(p.dosis)||null, unidad_dosis:'/100 L'})) : [];
@@ -2846,7 +2848,7 @@ function misRegistros() {
     sub: `${CAMPOS.find(c=>c.id===l.campo_id)?.nombre||''} · ${sectoresTexto(l)}${l.terminada?'':' · ⏳ en curso'}` }));
   if (miRol()==='Jefe de Campo') return out.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'') || (b.r.id-a.r.id));
   RIEGOS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'riegos', r, fecha: r.fecha, titulo: `Riego ${nf(r.horas,1)} h`, icono: '💧', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${r.sector_id?nombreSR(r.sector_id):nombreSector(r.cuartel_id)+' (cuartel completo)'}` }));
-  FERTS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'fertilizaciones', r, fecha: r.fecha, titulo: `${r.nutriente} ${nf(r.kg,1)} kg`, icono: '🧂', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${r.sector_id?nombreSR(r.sector_id):nombreSector(r.cuartel_id)}` }));
+  FERTS.filter(r=>esAdmin()||r.usuario_id===uid).forEach(r=>out.push({ tabla: 'fertilizaciones', r, fecha: r.fecha, titulo: etqFert(r), icono: '🧂', sub: `${CAMPOS.find(c=>c.id===r.campo_id)?.nombre||''} · ${r.sector_id?nombreSR(r.sector_id):nombreSector(r.cuartel_id)}` }));
   return out.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'') || (b.r.id-a.r.id));
 }
 function pintarRepetir() {
@@ -2861,7 +2863,7 @@ function pintarRepetir() {
 function cargarEnREG(x) {
   const r = x.r;
   if (x.tabla==='riegos') { regNuevo('Riego'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], srIds: r.sector_id?[r.sector_id]:[], horas: r.horas, notas: r.notas||'' }); }
-  else if (x.tabla==='fertilizaciones') { regNuevo('Fertilización'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], srIds: r.sector_id?[r.sector_id]:[], nutrientes: [{nutriente: r.nutriente, kg: r.kg}], kgModo: 'sector', notas: r.notas||'' }); }
+  else if (x.tabla==='fertilizaciones') { regNuevo('Fertilización'); Object.assign(REG, { campo_id: r.campo_id, sectores: [r.cuartel_id], srIds: r.sector_id?[r.sector_id]:[], fertProds: [{producto: r.producto || r.nutriente || '', kg: r.kg, otro: !(r.producto && fertCatalogo().some(p=>p.nombre===r.producto))}], kgModo: 'sector', notas: r.notas||'' }); }
   else {
     regNuevo(r.nombre); const prods = productosDeLabor(r);
     Object.assign(REG, { campo_id: r.campo_id, sectores: idsDeLabor(r), personal: r.personal_tipo || (r.mano_obra==='contratista'?'contratista':'campo'), n_personas: r.n_personas||1,
@@ -2887,7 +2889,7 @@ function nuevaLaborTipo(t) {
     <div><label>Nombre de la labor</label><input id="nl-n" class="big-input" value="${esc(x?.nombre||'')}" placeholder="Ej: Raleo"></div>
     <div><label>Ícono</label><input id="nl-i" class="big-input" value="${esc(x?.icono||'⭐')}" maxlength="4"></div>
     <div><label>¿Qué datos se piden?</label><select id="nl-c" class="big-input">${Object.entries(CAT_LABEL).map(([k,l])=>`<option value="${k}" ${x?.categoria===k?'selected':''}>${l}</option>`).join('')}</select>
-      <div class="hint">Aplicación: productos, dosis, mojamiento y maquinadas · Labor con trato: gente y $/planta, $/ha o $/jornada · Fertilización: nutriente y kg · Riego: horas</div></div></div>`, async()=>{
+      <div class="hint">Aplicación: productos, dosis, mojamiento y maquinadas · Labor con trato: gente y $/planta, $/ha o $/jornada · Fertilización: producto y kg · Riego: horas</div></div></div>`, async()=>{
     if (!SCHEMA.tipos) { alert('Falta la migración de la base de datos'); throw new Error('schema'); }
     const body = { nombre: el('nl-n').value.trim(), icono: el('nl-i').value.trim()||'⭐', categoria: el('nl-c').value, creado_por: myProfile().id };
     if (!body.nombre) { alert('Falta el nombre'); throw new Error('nombre'); }
@@ -3134,7 +3136,7 @@ function acumuladoSector(q) {
     const m3r = r.m3!=null ? +r.m3 : (r.sector_id ? (+r.horas||0)*(+SECTORES_RIEGO.find(x=>x.id===r.sector_id)?.caudal_m3h||0) : (q.caudal_m3h ? (+r.horas||0)*q.caudal_m3h : 0));
     m3 += m3r*sh.frac; horasHa += (+r.horas||0)*sh.has; n++;
   });
-  FERTS.filter(f=>f.fecha>=t.inicio && f.fecha<=t.fin).forEach(f=>{ const sh = shareCuartel(f, q); if (sh) nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0)*sh.frac; });
+  FERTS.filter(f=>f.fecha>=t.inicio && f.fecha<=t.fin).forEach(f=>{ const sh = shareCuartel(f, q); if (sh) Object.entries(unidadesFert(f)).forEach(([k,v])=>nut[k] = (nut[k]||0) + v*sh.frac); });
   const horas = q.has ? horasHa/q.has : 0;
   return { horas, m3, m3ha: q.has ? m3/q.has : null, nut, nRiegos: n };
 }
@@ -3148,7 +3150,7 @@ function riego() {
   const dias = Array.from({length: nd}, (_,i)=>`${RIEGO_VISTA.mes}-${pad2(i+1)}`);
   const porSecDia = {}; RIEGOS.filter(r=>r.campo_id===RIEGO_VISTA.campo && r.fecha.startsWith(RIEGO_VISTA.mes)).forEach(r=>{ const k = r.cuartel_id+'|'+r.fecha; porSecDia[k] = (porSecDia[k]||0) + (+r.horas||0); });
   const maxH = Math.max(1, ...Object.values(porSecDia));
-  const nutrientes = [...new Set(riegoTemporada(FERTS, RIEGO_VISTA.campo).map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  const nutrientes = clavesFert(riegoTemporada(FERTS, RIEGO_VISTA.campo));
   const acc = qs.map(q=>({ q, a: acumuladoSector(q), ref: kgRefSector(q, RIEGO_VISTA.comparar) }));
   const puedeCargar = esAdmin() || miRol()==='Encargado de Riego';
   const mesLabel = new Date(Y, M-1, 15).toLocaleDateString('es-CL',{month:'long', year:'numeric'});
@@ -3320,13 +3322,13 @@ async function resetClave(id, nombre) {
   await sb('POST', 'rpc/agrosuite_reset_clave', { p_id: id }); toast('🔑 Clave borrada'); AJ_TAB='usuarios'; ajustes_render();
 }
 async function cambiarRol(id, rol) { await sb('PATCH', `usuarios?id=eq.${id}`, { rol }); toast('✅ Rol actualizado'); const u = ALL_USERS.find(x=>x.id===id); if (u) u.rol = rol; if (id===myProfile().id) { SESSION.profile.rol = rol; renderNav(); } }
-const AJ_TABS_ROL = { 'Administrador': ['temporadas','alertas','estaciones','campos','usuarios','exportar'], 'Gerente Agrícola': ['temporadas','alertas','exportar'] };
+const AJ_TABS_ROL = { 'Administrador': ['temporadas','alertas','estaciones','campos','usuarios','fertilizantes','exportar'], 'Gerente Agrícola': ['temporadas','alertas','exportar'] };
 function ajustes_tabs() { const ok = AJ_TABS_ROL[miRol()] || []; return `<div class="tabs">${AJ_TABS.filter(([k])=>ok.includes(k)).map(([k,l])=>`<div class="tab ${AJ_TAB===k?'active':''}" onclick="AJ_TAB='${k}';ajustes_render()">${l}</div>`).join('')}</div>`; }
 function ajustes_render() {
   const ok = AJ_TABS_ROL[miRol()] || []; if (!ok.includes(AJ_TAB)) AJ_TAB = ok[0];
   PAGE='ajustes'; destroyCharts(); renderNav();
   el('ptitle').textContent='Ajustes'; el('season-sel').style.display='none'; el('topbar-extra').innerHTML='';
-  const fns = { temporadas: aj_temporadas, alertas: aj_alertas, estaciones: aj_estaciones, campos: _campos_config, usuarios: _usuarios, exportar: _exportar };
+  const fns = { temporadas: aj_temporadas, alertas: aj_alertas, estaciones: aj_estaciones, campos: _campos_config, usuarios: _usuarios, fertilizantes: aj_fertilizantes, exportar: _exportar };
   (fns[AJ_TAB]||aj_temporadas)();
 }
 async function _exportar() {
@@ -3390,7 +3392,8 @@ async function exportarExcel(hojas) {
   if (quiere('Riego')) add('Riego', RIEGOS.map(r=>{ const q = CUARTELES.find(x=>x.id===r.cuartel_id)||{}; return { Fecha: r.fecha, Campo: campoN(r.campo_id), Sector: q.nombre, Horas: +r.horas, 'm³': r.m3 ?? (q.caudal_m3h ? r.horas*q.caudal_m3h : null), Notas: r.notas }; }));
   if (quiere('Riego por sector')) add('Riego por sector', CUARTELES.map(q=>{ const a = acumuladoSector(q); const e = estimadoKgHa(q, y); const pr = prodReal(q.id, y-1); const fila = { Campo: campoN(q.campo_id), Sector: q.nombre, Frutal: especieDe(q), Ha: q.has, 'Caudal m³/h': q.caudal_m3h, Horas: a.horas, 'm³': Math.round(a.m3), 'm³/ha': a.m3ha!=null?Math.round(a.m3ha):null, 'Kg/ha estimado': e?.kgha??null, 'Kg/ha temp. anterior': pr?.kg_ha??null };
     Object.entries(a.nut).forEach(([n,kg])=>{ fila[n+' kg'] = kg; fila[n+' kg/ha'] = q.has ? Math.round(kg/q.has*10)/10 : null; }); return fila; }));
-  if (quiere('Fertilización')) add('Fertilización', FERTS.map(f=>({ Fecha: f.fecha, Campo: campoN(f.campo_id), Sector: nombreSector(f.cuartel_id), Nutriente: f.nutriente, Kg: +f.kg, Producto: f.producto, Notas: f.notas })));
+  if (quiere('Fertilización')) add('Fertilización', FERTS.map(f=>{ const o = { Fecha: f.fecha, Campo: campoN(f.campo_id), 'Sector de riego': f.sector_id?nombreSR(f.sector_id):'', Cuartel: nombreSector(f.cuartel_id), Producto: f.producto || '', 'Kg producto': f.nutriente ? null : +f.kg };
+    if (verNutrientes()) { const nu = nutrientesReg(f); NUTS_FERT.forEach(n=>{ o['kg '+n] = nu[n] ? Math.round(nu[n]*100)/100 : null; }); } o.Notas = f.notas; return o; }));
   if (quiere('Costos semanales')) { const it = itemsCosto(); const sems = [...new Set(it.filter(x=>x.fecha).map(x=>semanaDe(x.fecha)))].sort();
     add('Costos semanales', sems.map(s=>{ const f = it.filter(x=>x.fecha && semanaDe(x.fecha)===s); return { 'Semana desde': s, Aplicaciones: f.filter(x=>x.cat==='Aplicaciones').reduce((a,x)=>a+x.monto,0), Poda: f.filter(x=>x.cat==='Poda').reduce((a,x)=>a+x.monto,0), 'Otras labores': f.filter(x=>x.cat==='Otras labores').reduce((a,x)=>a+x.monto,0), Total: f.reduce((a,x)=>a+x.monto,0) }; })); }
   if (quiere('Clima')) { const est = estacionActual(); const filas = [];
@@ -3493,6 +3496,88 @@ function chipsSectoresRiegoHTML() {
 function srToggle(id) { const i = REG.srIds.indexOf(id); if (i>=0) REG.srIds.splice(i,1); else REG.srIds.push(id); pintarFormRegistro(); }
 function srTodos(eq) { const ids = sectoresRiegoDe(REG.campo_id).filter(s=>(s.equipo||'Sin equipo')===eq).map(s=>s.id); const todos = ids.every(id=>REG.srIds.includes(id)); REG.srIds = todos ? REG.srIds.filter(id=>!ids.includes(id)) : [...new Set(REG.srIds.concat(ids))]; pintarFormRegistro(); }
 
+
+// ================================================================
+// FERTILIZANTES: se anota el PRODUCTO (kg de producto). Los kg de
+// nutriente se calculan solos con la composición del catálogo.
+// El catálogo lo edita el Administrador (Ajustes → Fertilizantes) y
+// queda en usuarios.thresholds.fertilizantes del administrador.
+// Registros antiguos con "nutriente" lleno se leen tal cual (ya en nutriente).
+// ================================================================
+const NUTS_FERT = ['N','P2O5','K2O','CaO','MgO','S','B','Zn','Fe','Mn'];
+const FERT_DEF = [
+  { nombre: 'Urea', abrev: 'U', N: 46 },
+  { nombre: 'Ácido fosfórico', abrev: 'AF', P2O5: 61.6 },
+  { nombre: 'Muriato de potasio', abrev: 'MK', K2O: 60 },
+  { nombre: 'Nitrato de calcio', abrev: 'NCa', N: 15.5, CaO: 26.5 },
+  { nombre: 'Nitrato de potasio', abrev: 'NK', N: 13, K2O: 46 },
+  { nombre: 'Sulfato de potasio', abrev: 'SK', K2O: 50, S: 18 },
+  { nombre: 'Sulfato de magnesio', abrev: 'SMg', MgO: 16, S: 13 },
+  { nombre: 'Nitrato de magnesio', abrev: 'NMg', N: 11, MgO: 15 },
+  { nombre: 'Fosfato monoamónico', abrev: 'MAP', N: 12, P2O5: 61 },
+  { nombre: 'Ácido bórico', abrev: 'AB', B: 17 },
+  { nombre: 'Calcio Sprint', abrev: 'CS' },
+  { nombre: 'Amino ASF Soil', abrev: 'AA' },
+];
+function fertCatalogo() {
+  const a = ALL_USERS.filter(u=>u.rol==='Administrador' && Array.isArray(u.thresholds?.fertilizantes)).sort((x,y)=>x.id-y.id)[0];
+  return a ? a.thresholds.fertilizantes : FERT_DEF;
+}
+const normF = v => String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+function fertProd(nombre) { const n = normF(nombre); return fertCatalogo().find(p=>normF(p.nombre)===n) || null; }
+const verNutrientes = () => ['Administrador','Gerente Agrícola'].includes(miRol());
+// kg de cada nutriente que aporta un registro de fertilización
+function nutrientesReg(f) {
+  if (f.nutriente) return { [f.nutriente]: +f.kg||0 };
+  const p = fertProd(f.producto); const o = {};
+  if (p) NUTS_FERT.forEach(n=>{ if (+p[n]>0) o[n] = (+f.kg||0)*(+p[n])/100; });
+  return o;
+}
+// Lo que se suma en tablas y gráficos: nutrientes (Administrador y Gerente) o kg de producto (resto)
+function unidadesFert(f) { return verNutrientes() ? nutrientesReg(f) : { [f.producto || f.nutriente || '—']: +f.kg||0 }; }
+const ordenNut = (a,b)=>{ const ia = NUTS_FERT.indexOf(a), ib = NUTS_FERT.indexOf(b); return ((ia<0?99:ia)-(ib<0?99:ib)) || String(a).localeCompare(String(b)); };
+function clavesFert(rows) { return [...new Set(rows.flatMap(f=>Object.keys(unidadesFert(f))))].sort(ordenNut); }
+const etqFert = f => f.nutriente ? `${f.nutriente} ${nf(f.kg,1)} kg` : `${f.producto||'—'} ${nf(f.kg,1)} kg`;
+function fertAbrev(nombre) { const p = fertProd(nombre); return p?.abrev || String(nombre||'').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g,'').split(' ').filter(Boolean).map(w=>w[0].toUpperCase()).join('').slice(0,3) || '•'; }
+const sinComposicion = nombre => { const p = fertProd(nombre); return !p || !NUTS_FERT.some(n=>+p[n]>0); };
+function nutFertTexto() {
+  if (!REG || !REG.fertProds) return '';
+  const tot = {}; const faltan = [];
+  REG.fertProds.forEach(x=>{ const kg = parseFloat(x.kg)||0; if (!kg || !x.producto) return; if (sinComposicion(x.producto)) { faltan.push(x.producto); return; }
+    Object.entries(nutrientesReg({ producto: x.producto, kg })).forEach(([n,v])=>tot[n]=(tot[n]||0)+v); });
+  const partes = Object.keys(tot).sort(ordenNut).map(n=>`<b>${n}</b> ${nf(tot[n],1)} kg`);
+  return (verNutrientes() && partes.length ? `🧪 Aporta${REG.kgModo==='sector'?' en cada sector':' en total'}: ${partes.join(' · ')}` : '')
+    + (verNutrientes() && faltan.length ? `<div class="muted">${esc([...new Set(faltan)].join(', '))}: sin composición en el catálogo (Ajustes → Fertilizantes).</div>` : '');
+}
+function regFertProd(i, v) { REG.fertProds[i].producto = v==='__otro' ? '' : v; REG.fertProds[i].otro = v==='__otro'; pintarFormRegistro(); }
+
+// ---------- Ajustes → Fertilizantes (solo Administrador) ----------
+let FERT_EDIT = null;
+function aj_fertilizantes() {
+  FERT_EDIT = JSON.parse(JSON.stringify(fertCatalogo()));
+  pintarAjFert();
+}
+function pintarAjFert() {
+  const cols = ['N','P2O5','K2O','CaO','MgO','S','B','Zn'];
+  el('content').innerHTML = ajustes_tabs() + `
+    <div class="card"><div class="card-header"><div><div class="card-title">🧂 Fertilizantes y su composición</div>
+      <div class="card-sub">El encargado de riego anota el producto y los kilos. Con estos porcentajes la app calcula los kg de cada nutriente (los ven el Administrador y el Gerente Agrícola). Abrev. = lo que se muestra en el calendario de riego.</div></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Abrev.</th>${cols.map(c=>`<th class="num">% ${c}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${FERT_EDIT.map((p,i)=>`<tr><td><input style="min-width:170px;" value="${esc(p.nombre||'')}" oninput="FERT_EDIT[${i}].nombre=this.value"></td>
+        <td><input style="width:64px;" value="${esc(p.abrev||'')}" oninput="FERT_EDIT[${i}].abrev=this.value"></td>
+        ${cols.map(c=>`<td><input style="width:64px;text-align:right;" type="text" inputmode="decimal" value="${p[c]!=null?String(p[c]).replace('.',','):''}" oninput="FERT_EDIT[${i}]['${c}']=this.value"></td>`).join('')}
+        <td><button class="tbtn tbtn-sm" title="Quitar" onclick="FERT_EDIT.splice(${i},1);pintarAjFert()">✕</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="row" style="margin-top:10px;"><button class="tbtn" onclick="FERT_EDIT.push({nombre:'',abrev:''});pintarAjFert()">➕ Agregar producto</button><span class="spacer"></span>
+        <button class="tbtn tbtn-primary" onclick="guardarFertCatalogo()">💾 Guardar</button></div>
+      <div class="src-note">Porcentaje en peso (kg de nutriente por 100 kg de producto). Deja vacío lo que el producto no aporta. El nombre debe ser igual al que se anota en riego para que se calcule.</div></div>`;
+}
+async function guardarFertCatalogo() {
+  const lista = FERT_EDIT.filter(p=>String(p.nombre||'').trim()).map(p=>{ const o = { nombre: String(p.nombre).trim(), abrev: String(p.abrev||'').trim() || undefined };
+    NUTS_FERT.forEach(n=>{ const v = parseFloat(String(p[n]??'').replace(',','.')); if (v>0) o[n] = v; }); return o; });
+  await guardarAjustes({ fertilizantes: lista }); toast('✅ Fertilizantes guardados'); aj_fertilizantes();
+}
+
 // ---------- Página Riego y fertilización ----------
 function riego() {
   const conSect = CAMPOS.filter(c=>sectoresDe(c.id).length || sectoresRiegoDe(c.id).length);
@@ -3514,16 +3599,16 @@ function riego() {
   let filas = [];
   if (modo==='sector') {
     const equipos = [...new Set(srs.map(s=>s.equipo||'Sin equipo'))];
-    equipos.forEach(eq=>{ filas.push({ header: eq }); srs.filter(s=>(s.equipo||'Sin equipo')===eq).forEach(s=>filas.push({ tipo: 'sr', id: s.id, nombre: `${s.numero?s.numero+' · ':''}${s.nombre}`, fert: d => fMes.filter(f=>f.sector_id===s.id && f.fecha===d).map(f=>`${f.nutriente} ${nf(f.kg,1)} kg`), val: d => rMes.filter(r=>r.sector_id===s.id && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); });
+    equipos.forEach(eq=>{ filas.push({ header: eq }); srs.filter(s=>(s.equipo||'Sin equipo')===eq).forEach(s=>filas.push({ tipo: 'sr', id: s.id, nombre: `${s.numero?s.numero+' · ':''}${s.nombre}`, fert: d => fMes.filter(f=>f.sector_id===s.id && f.fecha===d).map(etqFert), ab: d => fMes.filter(f=>f.sector_id===s.id && f.fecha===d).map(f=>f.producto?fertAbrev(f.producto):f.nutriente), val: d => rMes.filter(r=>r.sector_id===s.id && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); });
     const legQs = [...new Set(rMes.filter(r=>!r.sector_id).map(r=>r.cuartel_id))];
     if (legQs.length) { filas.push({ header: 'Registrado por cuartel completo (antiguo)' }); legQs.forEach(qid=>filas.push({ tipo: 'leg', id: qid, nombre: '⚠️ '+nombreSector(qid), val: d => rMes.filter(r=>!r.sector_id && r.cuartel_id===qid && r.fecha===d).reduce((a,r)=>a+(+r.horas||0),0) })); }
   } else {
-    qs.forEach(q=>filas.push({ tipo: 'q', id: q.id, nombre: q.nombre, fert: d => { const t = {}; fMes.filter(f=>f.fecha===d).forEach(f=>{ const sh = shareCuartel(f, q); if (sh) t[f.nutriente] = (t[f.nutriente]||0) + (+f.kg||0)*sh.frac; }); return Object.entries(t).map(([n,k])=>`${n} ${nf(k,1)} kg`); }, val: d => rMes.filter(r=>r.fecha===d).reduce((a,r)=>{ const sh = shareCuartel(r, q); return a + (sh ? m3Registro(r)*sh.frac : 0); }, 0) }));
+    qs.forEach(q=>filas.push({ tipo: 'q', id: q.id, nombre: q.nombre, fert: d => { const t = {}; fMes.filter(f=>f.fecha===d).forEach(f=>{ const sh = shareCuartel(f, q); const k = f.producto||f.nutriente; if (sh) t[k] = (t[k]||0) + (+f.kg||0)*sh.frac; }); return Object.entries(t).map(([n,k])=>`${n} ${nf(k,1)} kg`); }, ab: d => [...new Set(fMes.filter(f=>f.fecha===d && shareCuartel(f, q)).map(f=>f.producto?fertAbrev(f.producto):f.nutriente))], val: d => rMes.filter(r=>r.fecha===d).reduce((a,r)=>{ const sh = shareCuartel(r, q); return a + (sh ? m3Registro(r)*sh.frac : 0); }, 0) }));
   }
   const vals = filas.filter(f=>!f.header).flatMap(f=>dias.map(d=>f.val(d)));
   const maxV = Math.max(1, ...vals);
   const fmtCelda = v => !v ? '' : modo==='sector' || filas.some(f=>f.tipo==='leg') && false ? nf(v, v%1?1:0) : (modo==='cuartel' ? nf(v) : nf(v, v%1?1:0));
-  const nutrientes = [...new Set(riegoTemporada(FERTS, cid).map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  const nutrientes = clavesFert(riegoTemporada(FERTS, cid));
   el('content').innerHTML = `${avisoMigracion()}
     <div class="row" style="margin-bottom:14px;">
       <div class="seg">${conSect.map(c=>`<button class="${c.id===cid?'on':''}" onclick="RIEGO_VISTA.campo=${c.id};destroyCharts();riego()">${esc(c.nombre)}</button>`).join('')}</div>
@@ -3544,10 +3629,10 @@ function riego() {
             const bg = v ? `background:hsl(212 70% ${Math.round(92-50*Math.min(1,v/maxV))}%);color:${v/maxV>.55?'#fff':'#0f2c52'}` : (d>hoy?'background:#fafbf8':'');
             const click = puedeCargar && d<=hoy && f.tipo!=='q' ? `onclick="riegoCeldaSR('${f.tipo}',${f.id},'${d}')"` : '';
             const fe = f.fert ? f.fert(d) : [];
-            return `<td style="${bg}" ${click} title="${esc(f.nombre)} ${d}: ${v?(modo==='sector'?nf(v,1)+' h':nf(v)+' m³'):'sin riego'}${fe.length?' · Fertilización: '+esc(fe.join(', ')):''}">${v?(modo==='sector'?nf(v,v%1?1:0):nf(v)):''}${fe.length?'<div style="font-size:9px;line-height:1;">🧂</div>':''}</td>`; }).join('')}
+            return `<td style="${bg}" ${click} title="${esc(f.nombre)} ${d}: ${v?(modo==='sector'?nf(v,1)+' h':nf(v)+' m³'):'sin riego'}${fe.length?' · Fertilización: '+esc(fe.join(', ')):''}">${v?(modo==='sector'?nf(v,v%1?1:0):nf(v)):''}${fe.length?`<div style="font-size:8.5px;line-height:1.05;font-weight:800;color:${v/maxV>.55?'#fff':'#0b6b47'};">${esc((f.ab?f.ab(d):['🧂']).join(' '))}</div>`:''}</td>`; }).join('')}
             <td style="font-weight:800;cursor:default;">${tot?(modo==='sector'?nf(tot,1):nf(tot)):''}</td></tr>`; }).join('')}</tbody></table></div>
     </div>
-    <div class="src-note" style="margin:-6px 0 14px;">🧂 = día con fertilización (pasa el dedo o el mouse sobre la celda para ver los kilos).</div>
+    <div class="src-note" style="margin:-6px 0 14px;">🧂 Fertilización del mes (letras bajo las horas): ${(()=>{ const ps = [...new Set(fMes.map(f=>f.producto||f.nutriente).filter(Boolean))]; return ps.length ? ps.map(p=>`<b>${esc(fertAbrev(p))}</b> = ${esc(p)}`).join(' · ') + '. Pasa el dedo o el mouse sobre la celda para ver los kilos.' : 'sin fertilización este mes.'; })()}</div>
     ${comparativoRiegoHTML(modo)}`;
   const cw = el('cal-wrap'); if (cw && RIEGO_VISTA.mes===hoy.slice(0,7)) cw.scrollLeft = cw.scrollWidth;
   dibujarComparativoRiego();
@@ -3555,12 +3640,12 @@ function riego() {
 function tablaSectoresRiegoHTML(srs) {
   const t = tempAgricola(); const rs = RIEGOS.filter(r=>r.fecha>=t.inicio && r.fecha<=t.fin);
   const fs = FERTS.filter(f=>f.fecha>=t.inicio && f.fecha<=t.fin && f.sector_id && srs.some(s=>s.id===f.sector_id));
-  const nuts = [...new Set(fs.map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  const nuts = clavesFert(fs);
   return `<div class="card"><div class="card-header"><div><div class="card-title">💧 Acumulado por sector de riego · temporada ${t.label}</div><div class="card-sub">Desde el ${fechaCorta(t.inicio)}. m³ = horas × caudal del sector de riego. Fertilizantes en kg por hectárea del sector.</div></div></div>
     <div class="table-wrap"><table><thead><tr><th>Sector de riego</th><th>Cuartel(es)</th><th class="num">Ha</th><th class="num">Caudal m³/h</th><th class="num">Horas</th><th class="num">m³</th><th class="num">m³/ha</th>${nuts.map(n=>`<th class="num">${n} kg/ha</th>`).join('')}</tr></thead><tbody>
     ${srs.map(s=>{ const r = rs.filter(x=>x.sector_id===s.id); const h = r.reduce((a,x)=>a+(+x.horas||0),0); const m3 = r.reduce((a,x)=>a+m3Registro(x),0);
       return `<tr><td style="font-weight:700;">${s.numero?s.numero+' · ':''}${esc(s.nombre)}<div class="small muted">${esc(s.equipo||'')}</div></td><td class="small">${repartoDe(s).map(p=>esc(nombreSector(p.cuartel_id))+` (${nf(p.has,2)} ha)`).join(', ')}</td>
-        <td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,1)}</td><td class="num">${nf(h,1)}</td><td class="num">${nf(m3)}</td><td class="num" style="font-weight:800;">${s.has?nf(m3/s.has):'—'}</td>${nuts.map(n=>{ const kg = fs.filter(f=>f.sector_id===s.id && f.nutriente===n).reduce((a,f)=>a+(+f.kg||0),0); return `<td class="num" title="${kg?nf(kg,1)+' kg en el sector':''}">${kg&&s.has?nf(kg/s.has,1):'—'}</td>`; }).join('')}</tr>`; }).join('')}
+        <td class="num">${nf(s.has,2)}</td><td class="num">${nf(s.caudal_m3h,1)}</td><td class="num">${nf(h,1)}</td><td class="num">${nf(m3)}</td><td class="num" style="font-weight:800;">${s.has?nf(m3/s.has):'—'}</td>${nuts.map(n=>{ const kg = fs.filter(f=>f.sector_id===s.id).reduce((a,f)=>a+(unidadesFert(f)[n]||0),0); return `<td class="num" title="${kg?nf(kg,1)+' kg en el sector':''}">${kg&&s.has?nf(kg/s.has,1):'—'}</td>`; }).join('')}</tr>`; }).join('')}
     </tbody></table></div></div>`;
 }
 function tablaCuartelesRiegoHTML(qs, nutrientes) {
@@ -3638,13 +3723,13 @@ function periodosRiego() {
 function acumCuartel(q, [ini, fin]) {
   let horasHa = 0, m3 = 0; const nut = {};
   RIEGOS.forEach(r=>{ if (r.fecha<ini || r.fecha>fin) return; const sh = shareCuartel(r, q); if (!sh) return; m3 += m3Registro(r)*sh.frac; horasHa += (+r.horas||0)*sh.has; });
-  FERTS.forEach(f=>{ if (f.fecha<ini || f.fecha>fin) return; const sh = shareCuartel(f, q); if (sh) nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0)*sh.frac; });
+  FERTS.forEach(f=>{ if (f.fecha<ini || f.fecha>fin) return; const sh = shareCuartel(f, q); if (sh) Object.entries(unidadesFert(f)).forEach(([k,v])=>nut[k] = (nut[k]||0) + v*sh.frac); });
   return { has: +q.has||0, horasHa, m3, nut };
 }
 function acumSectorRiego(s, [ini, fin]) {
   let h = 0, m3 = 0; const nut = {};
   RIEGOS.forEach(r=>{ if (r.sector_id!==s.id || r.fecha<ini || r.fecha>fin) return; h += +r.horas||0; m3 += m3Registro(r); });
-  FERTS.forEach(f=>{ if (f.sector_id!==s.id || f.fecha<ini || f.fecha>fin) return; nut[f.nutriente] = (nut[f.nutriente]||0) + (+f.kg||0); });
+  FERTS.forEach(f=>{ if (f.sector_id!==s.id || f.fecha<ini || f.fecha>fin) return; Object.entries(unidadesFert(f)).forEach(([k,v])=>nut[k] = (nut[k]||0) + v); });
   return { has: +s.has||0, horasHa: h*(+s.has||0), m3, nut };
 }
 function sumarAcum(lista) { const o = { has: 0, horasHa: 0, m3: 0, nut: {} }; lista.forEach(a=>{ o.has += a.has; o.horasHa += a.horasHa; o.m3 += a.m3; Object.entries(a.nut).forEach(([k,v])=>o.nut[k]=(o.nut[k]||0)+v); }); return o; }
@@ -3666,10 +3751,10 @@ function filasComparativoRiego(agr) {
 function comparativoRiegoHTML(modo) {
   if (!RIEGO_CMP.agrupar) RIEGO_CMP.agrupar = modo==='sector' ? 'sector' : 'cuartel';
   const { P, grupos } = filasComparativoRiego(RIEGO_CMP.agrupar);
-  const nuts = [...new Set(FERTS.map(f=>f.nutriente))].sort((a,b)=>['N','P2O5','K2O','CaO','MgO'].indexOf(a)-['N','P2O5','K2O','CaO','MgO'].indexOf(b));
+  const nuts = clavesFert(FERTS);
   const medidas = [['horas','Horas de riego'],['m3ha','m³/ha'],['m3','m³ totales'], ...nuts.map(n=>[n, `${n} kg/ha`])];
   if (!medidas.some(([k])=>k===RIEGO_CMP.medida)) RIEGO_CMP.medida = 'm3ha';
-  const seg = (key, opts) => `<div class="seg">${opts.map(([k,l])=>`<button class="${RIEGO_CMP[key]===k?'on':''}" onclick="RIEGO_CMP.${key}='${k}';destroyCharts();riego()">${l}</button>`).join('')}</div>`;
+  const seg = (key, opts) => `<div class="seg">${opts.map(([k,l])=>`<button class="${RIEGO_CMP[key]===k?'on':''}" onclick="RIEGO_CMP.${key}=decodeURIComponent('${encodeURIComponent(k)}');destroyCharts();riego()">${esc(l)}</button>`).join('')}</div>`;
   const celda = (a, b, m, d=0) => { const va = metricaAcum(a, m), vb = metricaAcum(b, m);
     return `<td class="num"><b>${va?nf(va,d):'—'}</b><div class="small muted">${vb?nf(vb,d):'—'}</div></td>`; };
   const campoNom = CAMPOS.find(c=>c.id===RIEGO_VISTA.campo)?.nombre||'';
