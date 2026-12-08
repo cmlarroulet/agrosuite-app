@@ -3899,6 +3899,129 @@ async function sincronizarProduccion() {
   }
   return cambios;
 }
+
+// ================================================================
+// CALIDAD DE COSECHA: recepción (planillas Dole) vs proceso (guías de packing).
+// Datos en calidad_cosecha_<temporada>.json (repo). Cada guía se asigna a un
+// cuartel de la app con mapa_cuarteles (campo|cuartel packing|variedad) o
+// mapa_guias (guías repartidas entre cuarteles). Lo que no calza con un
+// cuartel de la app se muestra con el nombre del packing.
+// ================================================================
+let CAL_DATA = {}, CAL_V = { grupo: 'cuartel' };
+const CAL_EXP = ['L','XL','J','2J','3J','4J','5J'];
+async function calCargar(y) {
+  if (CAL_DATA[y] !== undefined) return CAL_DATA[y];
+  try { const r = await fetch(`calidad_cosecha_${y}.json?v=${Date.now()}`, { cache: 'no-store' }); CAL_DATA[y] = r.ok ? await r.json() : null; }
+  catch(e) { CAL_DATA[y] = null; }
+  return CAL_DATA[y];
+}
+// Reparto de un registro (guía o lote) entre cuarteles de la app: [{qid|null, frac, otro}]
+function calReparto(D, campo, cuartel, variedad, guia) {
+  const m = (guia && D.mapa_guias?.[guia]) || D.mapa_cuarteles?.[`${campo}|${cuartel}|${variedad}`];
+  if (m) return Object.entries(m).map(([q,f])=>({ qid: +q, frac: +f }));
+  return [{ qid: null, frac: 1, otro: `${cuartel} · ${variedad}` }];
+}
+function calCampoNombre(D, campo, cuartel) { return D.campo_por_cuartel_packing?.[cuartel] || D.campo_productor?.[campo] || campo; }
+// Agrupa guías y lotes según CAL_V.grupo; devuelve filas con indicadores ponderados
+function calFilas(D) {
+  const v = PROD_VISTA, g = CAL_V.grupo;
+  const lotGuia = new Map(); D.procesos.forEach(p=>String(p.lotes).split(' ').forEach(l=>lotGuia.set(l, p.guia)));
+  const claveDe = (rep, campo, cuartel, variedad) => {
+    const q = rep.qid ? CUARTELES.find(x=>x.id===rep.qid) : null;
+    const cn = q ? (CAMPOS.find(c=>c.id===q.campo_id)?.nombre||'') : calCampoNombre(D, campo, cuartel);
+    if (g==='campo') return { k: cn, n: cn, cn };
+    if (g==='variedad') { const vr = q ? (q.variedad||q.nombre) : variedad; const k = normF(vr).replace('ariadna','aryana').replace('lorenz','lorens'); return { k, n: vr, cn }; }
+    return q ? { k: 'q'+q.id, n: `${q.nombre} · ${cn}`, q, cn } : { k: 'o'+rep.otro+cn, n: `${rep.otro} · ${cn}`, cn, otro: true };
+  };
+  const ok = (cn, q) => v.campo==='todos' || (q ? String(q.campo_id)===String(v.campo) : CAMPOS.find(c=>String(c.id)===String(v.campo))?.nombre===cn);
+  const G = new Map(); const get = (c) => { if (!G.has(c.k)) G.set(c.k, { k: c.k, nombre: c.n, campo: c.cn, qs: new Set(), otro: !!c.otro, kg: 0, kex: 0, com: 0, des: 0, cal: {}, guias: [], rw: 0, rexp: 0, mw: 0, mexp: 0, firm: 0, fw: 0, ss: 0, sw: 0, lotes: 0 }); return G.get(c.k); };
+  D.procesos.forEach(p=>calReparto(D, p.campo, p.cuartel, p.variedad, p.guia).forEach(rep=>{
+    const c = claveDe(rep, p.campo, p.cuartel, p.variedad); const q = rep.qid ? CUARTELES.find(x=>x.id===rep.qid) : null; if (!ok(c.cn, q)) return;
+    const o = get(c), f = rep.frac; if (q) o.qs.add(q.id);
+    o.kg += p.kilos*f; o.kex += p.kilos_export*f; o.com += p.comercial*p.kilos*f; o.des += p.desecho*p.kilos*f;
+    CAL_EXP.forEach(k=>{ o.cal[k] = (o.cal[k]||0) + (+p['kg_'+k]||0)*f; });
+    o.guias.push({ ...p, frac: f });
+  }));
+  const byLot = new Map(D.recepciones.map(r=>[r.lote, r]));
+  D.recepciones.forEach(r=>{
+    const guia = lotGuia.get(r.lote);
+    calReparto(D, r.campo, r.cuartel, r.variedad, guia).forEach(rep=>{
+      const c = claveDe(rep, r.campo, r.cuartel, r.variedad); const q = rep.qid ? CUARTELES.find(x=>x.id===rep.qid) : null; if (!ok(c.cn, q)) return;
+      const o = get(c), w = r.envases*rep.frac; if (q) o.qs.add(q.id);
+      o.lotes += rep.frac; o.rw += w; o.rexp += r.exp_est*w;
+      if (guia) { o.mw += w; o.mexp += r.exp_est*w; }
+      if (r.firmeza>0) { o.firm += r.firmeza*w; o.fw += w; }
+      if (r.ss>5 && r.ss<40) { o.ss += r.ss*w; o.sw += w; }
+    });
+  });
+  return [...G.values()].map(o=>{
+    const ha = [...o.qs].reduce((a,id)=>a+(+CUARTELES.find(x=>x.id===id)?.has||0),0);
+    const ct = CAL_EXP.reduce((a,k)=>a+(o.cal[k]||0),0);
+    const pexp = o.kg ? 100*o.kex/o.kg : null, mexp = o.mw ? o.mexp/o.mw : null;
+    return { ...o, ha, pexp, mexp, rexp: o.rw ? o.rexp/o.rw : null, brecha: pexp!=null && mexp!=null ? pexp-mexp : null,
+      pcom: o.kg ? o.com/o.kg : null, pdes: o.kg ? o.des/o.kg : null, firmeza: o.fw ? o.firm/o.fw : null, solidos: o.sw ? o.ss/o.sw : null,
+      p2j: ct ? 100*['2J','3J','4J','5J'].reduce((a,k)=>a+(o.cal[k]||0),0)/ct : null, calPct: Object.fromEntries(CAL_EXP.map(k=>[k, ct ? 100*(o.cal[k]||0)/ct : 0])),
+      kgha: ha && o.kg ? o.kg/ha : null, kexha: ha && o.kex ? o.kex/ha : null };
+  }).filter(o=>o.kg || o.lotes).sort((a,b)=>(a.otro-b.otro) || (b.kg-a.kg));
+}
+function calidadCardHTML(y) {
+  return `<div class="card" id="cal-card"><div class="card-header"><div><div class="card-title">🍒 Calidad de la cosecha · recepción vs proceso · ${y}-${String(y+1).slice(-2)}</div>
+    <div class="card-sub">De las planillas de recepción (Dole) y las guías de packing. No solo cuántas toneladas por hectárea: cuánto se exportó, a qué calibre y cuánto se alejó el proceso de lo estimado en recepción.</div></div>
+    <div class="seg">${[['cuartel','Cuartel'],['campo','Campo'],['variedad','Variedad']].map(([k,l])=>`<button class="${CAL_V.grupo===k?'on':''}" onclick="CAL_V.grupo='${k}';calPintar()">${l}</button>`).join('')}</div></div>
+    <div id="cal-body"><div class="loading"><div class="spinner"></div>Cargando calidad…</div></div></div>`;
+}
+async function calMontar() {
+  if (!['Administrador','Gerente Agrícola'].includes(miRol())) return;
+  const y = PROD_EST_Y ?? anioActualTemporada();
+  if (PROD_VISTA.especie!=='todas' && !/cerez/i.test(PROD_VISTA.especie)) return;
+  const ref = el('chEstReal')?.closest('.card') || el('content').firstElementChild; if (!ref || el('cal-card')) return;
+  ref.insertAdjacentHTML('afterend', calidadCardHTML(y));
+  const D = await calCargar(y); if (PAGE!=='produccion' || !el('cal-body')) return;
+  if (!D) { el('cal-body').innerHTML = `<div class="empty">Sin planillas de recepción ni guías de packing cargadas para esta temporada.</div>`; return; }
+  calPintar();
+}
+function calPintar() {
+  const y = PROD_EST_Y ?? anioActualTemporada(); const D = CAL_DATA[y]; const box = el('cal-body'); if (!box || !D) return;
+  el('cal-card').querySelectorAll('.card-header .seg button').forEach(b=>b.classList.toggle('on', b.textContent.toLowerCase()===CAL_V.grupo));
+  ['calExp','calCal'].forEach(k=>{ if (CHARTS[k]) { CHARTS[k].destroy(); delete CHARTS[k]; } });
+  const F = calFilas(D); const nom = ({cuartel:'Cuartel',campo:'Campo',variedad:'Variedad'})[CAL_V.grupo];
+  if (!F.length) { box.innerHTML = '<div class="empty">Sin datos de calidad para este filtro.</div>'; return; }
+  const T = F.reduce((a,o)=>({ kg: a.kg+o.kg, kex: a.kex+o.kex, mw: a.mw+o.mw, mexp: a.mexp+(o.mexp!=null?o.mexp*o.mw:0), c2: a.c2 + (o.p2j!=null ? o.p2j*o.kex/100 : 0), ha: a.ha+o.ha, kexq: a.kexq + (o.ha ? o.kex : 0) }), { kg:0, kex:0, mw:0, mexp:0, c2:0, ha:0, kexq:0 });
+  const pT = T.kg ? 100*T.kex/T.kg : null, mT = T.mw ? T.mexp/T.mw : null, bT = pT!=null && mT!=null ? pT-mT : null;
+  const pct = v => v==null ? '—' : nf(v,1)+'%'; const pts = v => v==null ? '—' : `<span style="color:${v<-3?'var(--red)':v<0?'var(--amber)':'var(--green)'};font-weight:700;">${v>0?'+':''}${nf(v,1)}</span>`;
+  const guias = F.flatMap(o=>o.guias.map(g=>({ ...g, grupo: o.nombre }))).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  box.innerHTML = `<div class="kpi-grid" style="margin-bottom:12px;">
+      <div class="metric"><div class="metric-label">Kilos procesados</div><div class="metric-val">${nf(T.kg)}<small>kg</small></div><div class="metric-sub">${new Set(guias.map(g=>g.guia)).size} guías de packing</div></div>
+      <div class="metric"><div class="metric-label">% exportación · proceso</div><div class="metric-val">${pT!=null?nf(pT,1):'—'}<small>%</small></div><div class="metric-sub">kg exportados / kg procesados</div></div>
+      <div class="metric"><div class="metric-label">Estimado en recepción</div><div class="metric-val">${mT!=null?nf(mT,1):'—'}<small>%</small></div><div class="metric-sub">mismos lotes · brecha ${pts(bT)} pts</div></div>
+      <div class="metric"><div class="metric-label">Calibre ≥ 2J</div><div class="metric-val">${T.kex?nf(100*T.c2/T.kex,1):'—'}<small>%</small></div><div class="metric-sub">de los kg exportados</div></div>
+      <div class="metric"><div class="metric-label">Kg exportados / ha</div><div class="metric-val">${T.ha?nf(T.kexq/T.ha):'—'}</div><div class="metric-sub">cuarteles de la app (${nf(T.ha,1)} ha)</div></div></div>
+    <div class="g2" style="gap:14px;">
+      <div><div class="small" style="font-weight:800;margin-bottom:4px;">% exportación: proceso real vs estimado en recepción</div><div style="height:${Math.max(200, F.length*34+60)}px;"><canvas id="chCalExp"></canvas></div></div>
+      <div><div class="small" style="font-weight:800;margin-bottom:4px;">Calibres exportados (% de kg)</div><div style="height:${Math.max(200, F.length*34+60)}px;"><canvas id="chCalCal"></canvas></div></div></div>
+    <div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>${nom}</th><th class="num">Ha</th><th class="num">Kg procesados</th><th class="num">Kg/ha</th><th class="num">% export.</th><th class="num">Kg export./ha</th><th class="num">% comercial</th><th class="num">% desecho</th><th class="num">Recep. estimado</th><th class="num">Brecha (pts)</th><th class="num">≥ 2J</th><th class="num">Firmeza</th><th class="num">Sól. solubles</th></tr></thead>
+      <tbody>${F.map(o=>`<tr><td style="font-weight:700;min-width:210px;">${esc(o.nombre)}${o.otro?'<div class="small muted">sin cuartel en la app</div>':''}</td>
+        <td class="num">${o.ha?nf(o.ha,2):'—'}</td><td class="num">${o.kg?nf(o.kg):'—'}</td><td class="num">${o.kgha?nf(o.kgha):'—'}</td><td class="num" style="font-weight:800;">${pct(o.pexp)}</td>
+        <td class="num" style="font-weight:800;">${o.kexha?nf(o.kexha):'—'}</td><td class="num">${pct(o.pcom)}</td><td class="num">${pct(o.pdes)}</td><td class="num">${pct(o.mexp ?? o.rexp)}</td><td class="num">${pts(o.brecha)}</td>
+        <td class="num">${pct(o.p2j)}</td><td class="num">${o.firmeza?nf(o.firmeza):'—'}</td><td class="num">${o.solidos?nf(o.solidos,1):'—'}</td></tr>`).join('')}</tbody></table></div>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;font-weight:700;">Ver guías de packing (${new Set(guias.map(g=>g.guia)).size})</summary>
+      <div class="table-wrap" style="margin-top:8px;"><table><thead><tr><th>Guía</th><th>Fecha</th><th>${nom}</th><th class="num">Kilos</th><th class="num">% export.</th><th class="num">% comercial</th><th>Calibre principal</th><th>Lotes</th></tr></thead>
+      <tbody>${guias.map(g=>`<tr><td>${esc(g.guia)}</td><td>${fechaCorta(g.fecha)}</td><td class="small">${esc(g.grupo)}${g.frac<1?` (${nf(g.frac*100)}%)`:''}</td><td class="num">${nf(g.kilos*g.frac)}</td><td class="num">${pct(g.exp)}</td><td class="num">${pct(g.comercial)}</td>
+        <td>${CAL_EXP.reduce((a,k)=>(+g['kg_'+k]>+g['kg_'+a]?k:a),'L')}</td><td class="small muted">${esc(g.lotes)}</td></tr>`).join('')}</tbody></table></div></details>
+    <div class="src-note">Recepción ponderada por envases; proceso ponderado por kilos. "Recep. estimado" = % exportable estimado en la recepción de los mismos lotes que ya se procesaron; brecha = proceso − recepción. Calibres = % de los kilos embalados para exportación. Kg/ha usa las hectáreas de la app. Fuente: ${esc(D.fuente||'')}, al ${fechaCorta(D.actualizado||'')}.</div>`;
+  const lab = F.map(o=>o.nombre.length>34?o.nombre.slice(0,33)+'…':o.nombre);
+  const base = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, scales: { y: { grid: { display: false } } } };
+  CHARTS.calExp = new Chart(el('chCalExp'), { type: 'bar', data: { labels: lab, datasets: [
+      { label: 'Proceso (real)', data: F.map(o=>o.pexp), backgroundColor: '#1baf7a', borderRadius: 4, maxBarThickness: 14 },
+      { label: 'Recepción (estimado)', data: F.map(o=>o.mexp ?? o.rexp), backgroundColor: '#b9c4d0', borderRadius: 4, maxBarThickness: 14 }] },
+    options: { ...base, plugins: { legend: { position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${c.parsed.x!=null?nf(c.parsed.x,1)+'%':'—'}`, afterBody: it=>{ const o = F[it[0].dataIndex]; return o.brecha!=null ? `Brecha: ${o.brecha>0?'+':''}${nf(o.brecha,1)} pts` : ''; } } } },
+      scales: { ...base.scales, x: { min: 40, max: 100, grid: { color: GRID }, ticks: { callback: v=>v+'%' } } } } });
+  const cols = ['#d6e9f7','#a9cfee','#74b0e0','#3f8fd1','#2a78d6','#1c5aa6','#0f3d73'];
+  CHARTS.calCal = new Chart(el('chCalCal'), { type: 'bar', data: { labels: lab, datasets: CAL_EXP.filter(k=>F.some(o=>o.calPct[k]>0)).map(k=>({ label: k, data: F.map(o=>o.kex?Math.round(o.calPct[k]*10)/10:null), backgroundColor: cols[CAL_EXP.indexOf(k)], maxBarThickness: 18 })) },
+    options: { ...base, plugins: { legend: { position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${nf(c.parsed.x,1)}%` } } },
+      scales: { x: { stacked: true, max: 100, grid: { color: GRID }, ticks: { callback: v=>v+'%' } }, y: { stacked: true, grid: { display: false } } } } });
+}
+
 let PROD_EST_Y = null;
 function produccion() {
   produccionBase();
@@ -3947,6 +4070,7 @@ function produccion() {
           tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${c.parsed.x!=null?nf(c.parsed.x):'—'} ${u}` } } },
         scales: { x: { beginAtZero: true, grid: { color: GRID }, ticks: { callback: v=>nf(v) } }, y: { grid: { display: false } } } } });
   }
+  calMontar();
 }
 
 
