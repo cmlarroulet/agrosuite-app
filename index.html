@@ -6575,6 +6575,156 @@ setInterval(()=>{ if (SESSION) refrescarSesion(); }, 45*60*1000);
 
 init();
 setInterval(()=>{if(SESSION)loadAll();},300000);
+
+// ================================================================
+// ET0 (evapotranspiración de referencia) para la pauta de riego.
+// Día a día con FAO-56 Penman-Monteith usando las lecturas horarias de la
+// estación elegida (temperatura, humedad, viento y radiación solar). Los días
+// con menos de 20 horas de lectura completa se completan con la ET0 FAO del
+// modelo Open-Meteo para la ubicación de la estación. Los próximos 7 días son
+// pronóstico de Open-Meteo.
+// ================================================================
+const KC_DEF = { Cerezo: 1.05, Manzano: 1.00, Peral: 1.00, Ciruelo: 0.95, Vid: 0.70 };
+let ET_MEMO = {};
+const FMT_ET = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const horaLocalET = iso => { const d = new Date(iso); return isNaN(d) ? String(iso).slice(0,16) : FMT_ET.format(d).replace(' ', 'T'); };
+async function lecturasET(nombre, desde) {
+  const key = 'et2:'+nombre; let cache = await IDB.get(key) || { desde: null, rows: [] };
+  const H = () => ({ apikey: SB_KEY, Authorization: 'Bearer '+SESSION.access_token });
+  async function traer(gte, lt) {
+    const out = []; const PAGE = 1000; let offset = 0;
+    while (true) {
+      let q = `station_readings?select=recorded_at,temp_c,humidity_pct,wind_speed_kmh,solar_rad_wm2,pressure_hpa&station_name=eq.${encodeURIComponent(nombre)}&recorded_at=gte.${gte}&order=recorded_at.asc&limit=${PAGE}&offset=${offset}`;
+      if (lt) q += `&recorded_at=lt.${lt}`;
+      let r = await fetch(`${SB_URL}/rest/v1/${q}`, { headers: H() });
+      if (r.status===401 && await refrescarSesion()) r = await fetch(`${SB_URL}/rest/v1/${q}`, { headers: H() });
+      if (!r.ok) throw new Error('station_readings '+r.status);
+      const page = await r.json();
+      page.forEach(x=>out.push({ t: horaLocalET(x.recorded_at), temp: x.temp_c, hum: x.humidity_pct, wind: x.wind_speed_kmh, rad: x.solar_rad_wm2, p: x.pressure_hpa }));
+      if (page.length < PAGE) break; offset += PAGE;
+    }
+    return out;
+  }
+  if (!cache.desde || desde < cache.desde) { const antes = await traer(desde, cache.desde ? cache.desde+'T00:00' : null); cache.rows = antes.concat(cache.rows); cache.desde = desde; }
+  const ult = cache.rows.length ? cache.rows[cache.rows.length-1].t : desde+'T00:00';
+  const nuevos = await traer(addDays(ult.slice(0,10), -1), null); if (nuevos.length) cache.rows = cache.rows.concat(nuevos.filter(r=>r.t > ult));
+  await IDB.set(key, cache);
+  return cache.rows.filter(r=>r.t >= desde);
+}
+// ET0 diaria FAO-56 (mm/día) a partir de resúmenes diarios
+function et0FAO56({ tmax, tmin, rhmax, rhmin, u2, rs, lat, z, doy, pres }) {
+  const es0 = T => 0.6108*Math.exp(17.27*T/(T+237.3));
+  const tm = (tmax+tmin)/2, P = pres || 101.3*Math.pow((293-0.0065*z)/293, 5.26), gam = 0.000665*P;
+  const D = 4098*es0(tm)/Math.pow(tm+237.3, 2);
+  const es = (es0(tmax)+es0(tmin))/2, ea = (es0(tmin)*rhmax/100 + es0(tmax)*rhmin/100)/2;
+  const phi = lat*Math.PI/180, dr = 1+0.033*Math.cos(2*Math.PI*doy/365), d = 0.409*Math.sin(2*Math.PI*doy/365-1.39);
+  const ws = Math.acos(Math.max(-1, Math.min(1, -Math.tan(phi)*Math.tan(d))));
+  const Ra = 24*60/Math.PI*0.0820*dr*(ws*Math.sin(phi)*Math.sin(d)+Math.cos(phi)*Math.cos(d)*Math.sin(ws));
+  const Rso = (0.75+2e-5*z)*Ra, rsr = Math.min(1, rs/Rso);
+  const Rnl = 4.903e-9*(Math.pow(tmax+273.16,4)+Math.pow(tmin+273.16,4))/2*(0.34-0.14*Math.sqrt(Math.max(ea,0)))*(1.35*rsr-0.35);
+  const Rn = 0.77*rs - Rnl;
+  const et = (0.408*D*Rn + gam*900/(tm+273)*u2*(es-ea)) / (D + gam*(1+0.34*u2));
+  return Math.max(0, et);
+}
+async function modeloET0(lat, lon, desde, hasta) {
+  const key = `omet:${lat.toFixed(3)},${lon.toFixed(3)}`; let c = await IDB.get(key);
+  if (!c || (Date.now()-c.ts) > 3*3600e3 || c.desde > desde) {
+    const hoy = ymd(hoyLocal()); const out = { ts: Date.now(), desde, d: {}, pron: {}, elev: null };
+    try { const r = await fetch(`https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&start_date=${desde}&end_date=${hoy}&daily=et0_fao_evapotranspiration&timezone=America%2FSantiago`);
+      if (r.ok) { const j = await r.json(); out.elev = j.elevation; j.daily.time.forEach((t,i)=>{ if (j.daily.et0_fao_evapotranspiration[i]!=null) out.d[t] = j.daily.et0_fao_evapotranspiration[i]; }); } } catch(e) { console.warn('ET0 modelo', e); }
+    try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=et0_fao_evapotranspiration&timezone=America%2FSantiago&forecast_days=8`);
+      if (r.ok) { const j = await r.json(); if (out.elev==null) out.elev = j.elevation; j.daily.time.forEach((t,i)=>{ if (t>hoy && j.daily.et0_fao_evapotranspiration[i]!=null) out.pron[t] = j.daily.et0_fao_evapotranspiration[i]; }); } } catch(e) { console.warn('ET0 pronóstico', e); }
+    if (Object.keys(out.d).length || !c) { c = out; await IDB.set(key, c); }
+  }
+  return c;
+}
+// { dias: {fecha: {et, fuente:'est'|'mod', n}}, pron: {fecha: et}, est }
+async function serieET0(est, desde) {
+  const mk = `${est.key}|${desde}`; const m = ET_MEMO[mk]; if (m && Date.now()-m.ts < 10*60e3) return m.v;
+  const hoy = ymd(hoyLocal());
+  const [rows, mod] = await Promise.all([lecturasET(est.nombre, desde).catch(e=>{ console.warn(e); return []; }), modeloET0(est.lat, est.lon, desde, hoy)]);
+  const z = mod.elev ?? 300; const porDia = {};
+  rows.forEach(r=>{ const f = r.t.slice(0,10), h = r.t.slice(11,13); if (f>=hoy) return;
+    if (r.temp==null || r.hum==null || r.rad==null || r.temp>55 || r.hum>100 || r.rad<0) return;
+    const d = porDia[f] || (porDia[f] = { horas: {} }); d.horas[h] = r; });
+  const dias = {};
+  for (let f = desde; f < hoy; f = addDays(f, 1)) {
+    const d = porDia[f]; const hs = d ? Object.values(d.horas) : [];
+    if (hs.length >= 20) {
+      const T = hs.map(x=>x.temp), RH = hs.map(x=>x.hum), W = hs.filter(x=>x.wind!=null).map(x=>x.wind), Pp = hs.filter(x=>x.p>800 && x.p<1100).map(x=>x.p);
+      const rs = hs.reduce((a,x)=>a+x.rad,0)*3600/1e6*24/hs.length;
+      const doy = Math.round((new Date(f+'T12:00:00') - new Date(f.slice(0,4)+'-01-01T00:00:00'))/86400000)+1;
+      const et = et0FAO56({ tmax: Math.max(...T), tmin: Math.min(...T), rhmax: Math.min(100, Math.max(...RH)), rhmin: Math.min(...RH), u2: W.length ? W.reduce((a,b)=>a+b,0)/W.length/3.6 : 2, rs, lat: est.lat, z, doy, pres: Pp.length ? Pp.reduce((a,b)=>a+b,0)/Pp.length/10 : null });
+      dias[f] = { et, fuente: 'est', n: hs.length, mod: mod.d[f] ?? null };
+    } else if (mod.d[f]!=null) dias[f] = { et: mod.d[f], fuente: 'mod', n: hs.length, mod: mod.d[f] };
+  }
+  const v = { dias, pron: mod.pron || {}, est, elev: z };
+  ET_MEMO[mk] = { ts: Date.now(), v }; return v;
+}
+const sumaET = (S, a, b) => { let s = 0, n = 0, m = 0; for (let f = a; f <= b; f = addDays(f, 1)) { const d = S.dias[f]; if (d) { s += d.et; n++; if (d.fuente==='mod') m++; } } return { s, n, m }; };
+
+async function etMontar() {
+  if (PAGE!=='riego' || el('et-card')) return;
+  const ref = [...el('content').children].find(x=>x.classList?.contains('card')); if (!ref) return;
+  const est = estacionActual(); if (!est) return;
+  ref.insertAdjacentHTML('beforebegin', `<div class="card" id="et-card"><div class="card-header"><div><div class="card-title">☀️ ET0 acumulada · pauta de riego</div>
+      <div class="card-sub">Evapotranspiración de referencia FAO-56 calculada con la estación elegida. ETc = ET0 × Kc del frutal.</div></div>
+      ${selectorEstacionHTML("ET_MEMO={};destroyCharts();riego()")}</div>
+    <div id="et-body"><div class="loading"><div class="spinner"></div>Calculando ET0…</div></div></div>`);
+  const hoy = ymd(hoyLocal()), ayer = addDays(hoy, -1);
+  const y = hoyLocal().getMonth() >= 6 ? hoyLocal().getFullYear() : hoyLocal().getFullYear()-1;
+  const inicioTemp = `${y}-09-01`; const desde = addDays(hoy, -45) < inicioTemp ? addDays(hoy, -45) : inicioTemp;
+  let S; try { S = await serieET0(est, desde); } catch(e) { if (el('et-body')) el('et-body').innerHTML = `<div class="empty">No se pudo calcular la ET0: ${esc(e.message||e)}</div>`; return; }
+  if (PAGE!=='riego' || !el('et-body')) return;
+  const k7 = sumaET(S, addDays(hoy,-7), ayer), k14 = sumaET(S, addDays(hoy,-14), ayer), kT = sumaET(S, inicioTemp, ayer);
+  const sumaMod = (a, b) => { let s = 0, n = 0; for (let f = a; f <= b; f = addDays(f, 1)) { const v = S.dias[f]?.mod; if (v!=null) { s += v; n++; } } return { s, n }; };
+  const m7 = sumaMod(addDays(hoy,-7), ayer), m14 = sumaMod(addDays(hoy,-14), ayer);
+  const pr = Object.entries(S.pron).sort().slice(0,7); const pr7 = pr.reduce((a,[,v])=>a+v,0);
+  const dAyer = S.dias[ayer];
+  // por cuartel: ET0 y ETc desde el último riego
+  const cid = RIEGO_VISTA.campo; const qs = CUARTELES.filter(q=>!cid || q.campo_id===cid);
+  const filasQ = qs.map(q=>{
+    const rs = RIEGOS.filter(r=>r.fecha<hoy && shareCuartel(r, q)).map(r=>r.fecha).sort();
+    const ult = rs[rs.length-1] || null; const kc = KC_DEF[especieDe(q)] ?? 1;
+    const s = ult ? sumaET(S, addDays(ult, 1), ayer) : null;
+    const m3 = ult ? RIEGOS.filter(r=>r.fecha===ult).reduce((a,r)=>{ const sh = shareCuartel(r, q); return a + (sh ? (m3Registro(r)||0)*sh.frac : 0); }, 0) : 0;
+    return { q, kc, ult, et: s?.s ?? null, etc: s ? s.s*kc : null, m3ha: q.has && m3 ? m3/q.has : null };
+  }).filter(f=>f.ult).sort((a,b)=>(b.etc||0)-(a.etc||0));
+  // semanas (lunes a domingo)
+  const sem = []; let lun = addDays(hoy, -((hoyLocal().getDay()+6)%7));
+  for (let i=0; i<6; i++) { const a = addDays(lun, -7*i), b = addDays(a, 6); const s = sumaET(S, a, b < ayer ? b : ayer); if (a<=ayer) sem.push({ a, b, ...s }); }
+  const dias30 = []; for (let f = addDays(hoy,-30); f <= ayer; f = addDays(f,1)) dias30.push(f);
+  const pctMod = kT.n ? Math.round(100*kT.m/kT.n) : 0;
+  el('et-body').innerHTML = `<div class="kpi-grid" style="margin-bottom:12px;">
+      <div class="metric"><div class="metric-label">Ayer</div><div class="metric-val">${dAyer?nf(dAyer.et,1):'—'}<small>mm</small></div><div class="metric-sub">${dAyer?(dAyer.fuente==='est'?'estación':'modelo (faltan lecturas)'):'sin dato'}</div></div>
+      <div class="metric"><div class="metric-label">Últimos 7 días</div><div class="metric-val">${nf(k7.s,1)}<small>mm</small></div><div class="metric-sub">${k7.n?nf(k7.s/k7.n,1):'—'} mm/día${m7.n?` · modelo ${nf(m7.s,1)}`:''}</div></div>
+      <div class="metric"><div class="metric-label">Últimos 14 días</div><div class="metric-val">${nf(k14.s,1)}<small>mm</small></div><div class="metric-sub">${k14.n?nf(k14.s/k14.n,1):'—'} mm/día${m14.n?` · modelo ${nf(m14.s,1)}`:''}</div></div>
+      <div class="metric"><div class="metric-label">Próximos 7 días (pronóstico)</div><div class="metric-val">${pr.length?nf(pr7,1):'—'}<small>mm</small></div><div class="metric-sub">${pr.length?nf(pr7/pr.length,1)+' mm/día · Open-Meteo':'sin pronóstico'}</div></div>
+      <div class="metric"><div class="metric-label">Desde el 1 de septiembre</div><div class="metric-val">${nf(kT.s)}<small>mm</small></div><div class="metric-sub">${pctMod?`${pctMod}% de los días con modelo`:'todo con la estación'}</div></div></div>
+    <div style="height:220px;"><canvas id="chET0"></canvas></div>
+    ${filasQ.length?`<div class="small" style="font-weight:800;margin:14px 0 4px;">Desde el último riego de cada cuartel</div>
+    <div class="table-wrap"><table><thead><tr><th>Cuartel</th><th class="num">Kc</th><th>Último riego</th><th class="num">Días</th><th class="num">ET0 (mm)</th><th class="num">ETc (mm)</th><th class="num">ETc (m³/ha)</th><th class="num">Último riego (m³/ha)</th></tr></thead>
+      <tbody>${filasQ.map(f=>`<tr><td style="font-weight:700;">${esc(f.q.nombre)}</td><td class="num">${nf(f.kc,2)}</td><td>${fechaCorta(f.ult)}</td><td class="num">${diffDays(hoy, f.ult)}</td>
+        <td class="num">${nf(f.et,1)}</td><td class="num" style="font-weight:800;">${nf(f.etc,1)}</td><td class="num">${nf(f.etc*10)}</td><td class="num">${f.m3ha?nf(f.m3ha):'—'}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <details style="margin-top:12px;"><summary class="small" style="cursor:pointer;font-weight:700;">ET0 por semana</summary>
+      <div class="table-wrap" style="margin-top:6px;"><table><thead><tr><th>Semana</th><th class="num">ET0 (mm)</th><th class="num">mm/día</th><th class="num">Días con modelo</th></tr></thead>
+      <tbody>${sem.map(s=>`<tr><td>${fechaCorta(s.a)} – ${fechaCorta(s.b)}</td><td class="num" style="font-weight:700;">${nf(s.s,1)}</td><td class="num">${s.n?nf(s.s/s.n,1):'—'}</td><td class="num">${s.m||'—'}</td></tr>`).join('')}</tbody></table></div></details>
+    <div class="src-note">Estación ${esc(est.nombre)}: ET0 diaria FAO-56 Penman-Monteith con temperatura, humedad, viento y radiación solar horarios. Días con menos de 20 horas de lectura: ET0 FAO del modelo Open-Meteo (barras grises). La línea punteada es la ET0 del modelo como referencia: si la estación queda muy por debajo, revisar el piranómetro y el anemómetro. Pronóstico: Open-Meteo. Kc por frutal: ${Object.entries(KC_DEF).map(([k,v])=>`${k} ${nf(v,2)}`).join(', ')}. ETc en m³/ha = mm × 10, sin eficiencia de riego.</div>`;
+  const labs = dias30.map(f=>fechaCorta(f)).concat(pr.map(([f])=>fechaCorta(f)));
+  const vEst = dias30.map(f=>S.dias[f]?.fuente==='est'?S.dias[f].et:null).concat(pr.map(()=>null));
+  const vMod = dias30.map(f=>S.dias[f]?.fuente==='mod'?S.dias[f].et:null).concat(pr.map(()=>null));
+  const vPr = dias30.map(()=>null).concat(pr.map(([,v])=>v));
+  const vRef = dias30.map(f=>S.dias[f]?.mod ?? null).concat(pr.map(()=>null));
+  CHARTS.et0 = new Chart(el('chET0'), { type: 'bar', data: { labels: labs, datasets: [
+      { label: 'Estación', data: vEst, backgroundColor: '#2a78d6', stack: 's' }, { label: 'Modelo (faltan lecturas)', data: vMod, backgroundColor: '#b9c4d0', stack: 's' },
+      { label: 'Pronóstico', data: vPr, backgroundColor: 'rgba(242,179,61,.55)', stack: 's' },
+      { type: 'line', label: 'Modelo Open-Meteo (referencia)', data: vRef, borderColor: '#7a8794', borderDash: [4,3], borderWidth: 1.5, pointRadius: 0, tension: .25, spanGaps: true }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10, filter: (it, d) => d.datasets[it.datasetIndex].data.some(v=>v!=null) } }, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${nf(c.parsed.y,1)} mm` } } },
+      scales: { y: { beginAtZero: true, grid: { color: GRID }, title: { display: true, text: 'mm/día', color: TXT2 } }, x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } } } } });
+}
+const _riegoBase = riego;
+riego = function() { _riegoBase(); etMontar(); };
+
 </script>
 </body>
 </html>
