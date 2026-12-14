@@ -2643,6 +2643,7 @@ async function loadAll() {
     el('upd-badge').textContent = WEATHER?.updated_at_human ? 'Estaciones: '+WEATHER.updated_at_human : 'Sin datos';
     el('status-badge').textContent = `● ${ok}/${rdgs.length} en línea`;
     el('status-badge').className = 'tbadge '+(ok===rdgs.length&&ok>0?'tb-green':ok>0?'tb-amber':'tb-red');
+    await calidadCargar();
     renderNav(); renderPage();
     if (puedeVerTodo()) checkAlertasAcumulacion();
   } catch(e) {
@@ -4132,6 +4133,7 @@ function tareas() {
       ${recibeTareas()&&permiso==='default'?`<button class="tbtn" onclick="activarAvisos()">🔔 Activar avisos</button>`:''}
       ${puedeMarcar?`<button class="tbtn tbtn-primary" style="height:44px;" onclick="REG=null;regNuevo(null);REG.modoTarea=true;REG.terminada=${esAdmin()?'false':'true'};irA('registrar')">${esAdmin()?'📌 Crear tarea':'➕ Hice un trabajo que no estaba en la lista'}</button>`:''}
     </div>
+    ${puedeMarcar?`<div class="bigbtns" style="grid-template-columns:1fr;margin-bottom:14px;"><div class="bigbtn" style="padding:16px;font-size:17px;" onclick="guiaDespacho()">🚚 Registrar guía de despacho (cosecha)</div></div>`:''}
     ${miRol()==='Encargado de Riego'?`<div class="bigbtns" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
       <div class="bigbtn" style="padding:18px;font-size:17px;" onclick="REG=null;regNuevo('Riego');irA('registrar')">💧<br>Registrar riego</div>
       <div class="bigbtn" style="padding:18px;font-size:17px;" onclick="REG=null;regNuevo('Fertilización');irA('registrar')">🧂<br>Registrar fertilización</div></div>`:''}
@@ -4344,6 +4346,509 @@ async function sb(method, table, body=null, query='', _retry=true) {
   }
   return data;
 }
+// ================= Lector de PDFs Dole =================
+// ---- Lector de PDFs Dole: guía de packing (proceso) y planilla de calidad (recepción) ----
+// Entrada: páginas como listas de items {str, x, y}. Salida: objeto con los datos.
+function pdfLineas(paginas) {
+  const out = [];
+  paginas.forEach((items, pi) => {
+    const its = items.filter(i => String(i.str).trim() !== '').map(i => ({ s: String(i.str).trim(), x: i.x, y: i.y }));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines = [];
+    its.forEach(i => {
+      const l = lines.find(L => Math.abs(L.y - i.y) <= 2.5);
+      if (l) l.items.push(i); else lines.push({ y: i.y, items: [i] });
+    });
+    lines.sort((a, b) => b.y - a.y);
+    lines.forEach(l => { l.items.sort((a, b) => a.x - b.x); l.page = pi; l.t = l.items.map(i => i.s).join(' ').replace(/\s+/g, ' '); out.push(l); });
+  });
+  return out;
+}
+const pdfNum = s => { if (s == null) return null; const t = String(s).replace(/\s|%/g, ''); if (!/^-?[\d.,]+$/.test(t)) return null; return parseFloat(t.replace(/\./g, '').replace(',', '.')); };
+const pdfFecha = s => { const m = String(s || '').match(/(\d{2})-(\d{2})-(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+const CAL_ORDEN = ['P', 'S', 'M', 'L', 'XL', 'J', '2J', '3J', '4J', '5J', '6J'];
+function calNorm(c) { c = String(c).toUpperCase().replace(/D$/, ''); return c === 'SJ' ? 'J' : c; }
+function esCalibre(t) { return /^(P|S|M|L|XL|SJ|J|[2-6]J)D?$/i.test(t); }
+
+function pdfTipo(L) {
+  const all = L.map(l => l.t).join('\n');
+  if (/Gu[ií]a de Packing No/i.test(all)) return 'proceso';
+  if (/INFORME AL PRODUCTOR/i.test(all) && /Lote\/Recp/i.test(all)) return 'recepcion';
+  return null;
+}
+
+function parseProceso(L) {
+  const T = L.map(l => l.t); const all = T.join('\n');
+  const g = (re) => { const m = all.match(re); return m ? m[1].trim() : null; };
+  const d = { tipo: 'proceso' };
+  d.guia = g(/Gu[ií]a de Packing No:?\s*(\d+)/i);
+  d.planta = (T.find(t => /^\d{4} [A-Za-z]/.test(t)) || '').trim();
+  const prod = all.match(/Productor\s+(\d+)-(.+?)\s+Fecha\s+(\d{2}-\d{2}-\d{4})/);
+  if (prod) { d.productor_cod = prod[1]; d.productor = prod[2].trim(); d.fecha = pdfFecha(prod[3]); }
+  const vr = all.match(/Variedad\s+([A-Z0-9]+)-(.+?)(\s+Tipo Fr[ií]o|\n|$)/);
+  if (vr) { d.variedad_cod = vr[1]; d.variedad = vr[2].trim(); }
+  const ob = T.findIndex(t => /^Observaciones/.test(t));
+  if (ob >= 0) { let o = T[ob].replace(/^Observaciones\s*/, ''); let k = ob + 1; while (k < T.length && !/^L[ií]nea/.test(T[k])) { o += ' ' + T[k]; k++; } d.observaciones = o.trim(); }
+  // Lotes (fruta a proceso)
+  d.lotes = [];
+  T.forEach(t => {
+    const m = t.match(/^(\S+)\s+(P\d{6,})\s+(\d{2}-\d{2}-\d{4})\s+([\d.]+)\s+([\d.,]+)\s+([\d.]+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)/);
+    if (m) d.lotes.push({ envase: m[1], lote: m[2], fecha: pdfFecha(m[3]), bultos: pdfNum(m[4]), kg_bulto: pdfNum(m[5]), kilos: pdfNum(m[6]), guia_recep: m[7], guia_prod: m[8], csg: m[9], eqc: m[10], vpc: m[11] });
+  });
+  // Fruta embalada por categoría y calibre
+  const ie = T.findIndex(t => /^FRUTA EMB/i.test(t));
+  d.categorias = []; d.cat_kg = {}; d.cal_kg = {};
+  if (ie >= 0) {
+    d.categorias = T[ie].replace(/^FRUTA EMB\.?/i, '').trim().split(/\s+/).filter(x => x && x !== 'Total');
+    for (let k = ie + 1; k < T.length; k++) {
+      const t = T[k]; if (/FRUTA COMERCIAL|^Resumen/i.test(t)) break;
+      const tk = t.split(' ');
+      if (tk[0] === 'Total') {
+        const n = tk.slice(1).map(pdfNum).filter(v => v != null);
+        d.categorias.forEach((c, i) => { d.cat_kg[c] = n[2 * i] || 0; });
+        d.kg_export = n[2 * d.categorias.length] ?? n[0];
+        continue;
+      }
+      const ci = tk.findIndex(esCalibre); if (ci < 0) continue;
+      const cal = calNorm(tk[ci]);
+      const nums = tk.slice(ci + 1).filter(x => x !== '%').map(pdfNum).filter(v => v != null);
+      if (nums.length < 3) continue;
+      const sinPct = nums.slice(0, nums.length - 1); // último es el %
+      const kg = sinPct.length >= 2 ? sinPct[sinPct.length - 2] : sinPct[0];
+      d.cal_kg[cal] = (d.cal_kg[cal] || 0) + kg;
+    }
+  }
+  // Comercial
+  const ic = T.findIndex(t => /^FRUTA COMERCIAL/i.test(t));
+  if (ic >= 0) for (let k = ic + 1; k < T.length; k++) { if (/^Kilos/.test(T[k])) { const n = T[k].split(' ').map(pdfNum).filter(v => v != null); d.kg_comercial = n[n.length - 1] || 0; break; } if (/^Resumen/.test(T[k])) break; }
+  // Resumen (%)
+  const ir = T.findIndex(t => /^Resumen/.test(t));
+  if (ir >= 0) {
+    const pl = T.slice(ir + 1, ir + 4).find(t => /^%/.test(t));
+    const kl = T.slice(ir + 1, ir + 4).find(t => /^Kilos/.test(t));
+    if (pl) { const p = pl.replace(/^%/, '').split('%').map(x => pdfNum(x)).filter(v => v != null); [d.pct_export, d.pct_comercial, d.pct_desecho, d.pct_merma, d.pct_sin_proceso, d.pct_deshidratacion] = p; }
+    if (kl) { const n = kl.split(' ').map(pdfNum).filter(v => v != null); d.kilos = n[n.length - 1]; }
+  }
+  if (!d.kilos) d.kilos = d.lotes.reduce((a, l) => a + (l.kilos || 0), 0);
+  if (d.kg_export == null) d.kg_export = Object.values(d.cat_kg).reduce((a, b) => a + b, 0);
+  d.kg_desecho = d.kilos && d.pct_desecho != null ? Math.round(d.kilos * d.pct_desecho / 100) : null;
+  d.kg_merma = d.kilos && d.pct_merma != null ? Math.round(d.kilos * d.pct_merma / 100) : null;
+  d.ok = !!(d.guia && d.fecha && d.kilos && d.lotes.length);
+  return d;
+}
+
+function parseRecepcion(L) {
+  const T = L.map(l => l.t); const all = T.join('\n');
+  const g = (re) => { const m = all.match(re); return m ? m[1].trim() : null; };
+  const d = { tipo: 'recepcion' };
+  d.lote = g(/N° Lote\/Recp\.? Dole\s+(\S+)/i);
+  d.planta = g(/Planta\s+(.+?)\s+S\.S\b/);
+  d.ss = pdfNum(g(/\bS\.S\s+([\d,]+)/));
+  const pr = all.match(/Productor\s+(\d+)\s+(.+?)\s+-\s+(\d+)\s+Fecha recepci[oó]n\s+(\d{2}-\d{2}-\d{4})/);
+  if (pr) { d.productor_cod = pr[1]; d.productor = pr[2].trim(); d.csg = pr[3]; d.fecha = pdfFecha(pr[4]); }
+  d.huerto = g(/Huerto\s+(.+?)\s+Fecha cosecha/);
+  d.fecha_cosecha = pdfFecha(g(/Fecha cosecha\s+(\d{2}-\d{2}-\d{4})/));
+  d.guia_prod = g(/Gu[ií]a Productor\s+(\d+)/i);
+  const vr = all.match(/Variedad\s+([A-Z0-9]+)\s+(.+?)\s+Tipo fr[ií]o/i); if (vr) { d.variedad_cod = vr[1]; d.variedad = vr[2].trim(); }
+  d.envases = pdfNum(g(/Envases\s+([\d.]+)/));
+  d.vpc = g(/\bVPC\s+(S\d|\S+)\s*$/m) || g(/\bVPC\s+(\S+)/);
+  d.estado = g(/Estado\s+(.+?)\s+T° Pulpa/) || g(/Estado\s+(.+)/);
+  d.t_pulpa = pdfNum(g(/T° Pulpa\s+([\d,]+)/));
+  d.exp_est = pdfNum(g(/estimado exportable:\s*([\d,]+)%/i));
+  const def = T.findIndex(t => /Calidad Defectos/i.test(t));
+  if (def >= 0) { const n = (T[def + 1] || '').split(/\s+/).map(pdfNum).filter(v => v != null); [d.def_calidad, d.def_condicion, d.def_total] = n; }
+  const fi = T.findIndex(t => /M[aá]ximo\s+Promedio\s+M[ií]nimo/i.test(t));
+  if (fi >= 0) { const n = (T[fi + 1] || '').split(/\s+/).map(pdfNum).filter(v => v != null); d.firmeza = n[1]; d.ss_prom = n[4]; }
+  // defectos detallados (nombre  x,x%)
+  d.defectos = {};
+  T.forEach(t => { const re = /([A-Za-zÁÉÍÓÚáéíóúñÑ.\s]+?)\s+([\d,]+)%/g; let m; if (/Defectos|Suma/.test(t)) return; while ((m = re.exec(t))) { const k = m[1].trim(); if (k.length > 2 && k.length < 40 && !/estimado/i.test(k)) d.defectos[k] = pdfNum(m[2]); } });
+  d.ok = !!(d.lote && d.fecha && d.envases);
+  return d;
+}
+
+function parsePdfDole(paginas) {
+  const L = pdfLineas(paginas); const t = pdfTipo(L);
+  if (t === 'proceso') return parseProceso(L);
+  if (t === 'recepcion') return parseRecepcion(L);
+  return { tipo: null, ok: false };
+}
+
+
+// ================================================================
+// COSECHA: guías de despacho (bins y totes), recepción y proceso del packing.
+// - Guía de despacho: el Jefe de Campo anota bins y totes por cuartel (con foto).
+//   Kilos estimados = totes × 8,5 kg. Los bins solo se cuentan.
+// - Recepción (planilla de calidad Dole) y proceso (guía de packing): PDF que se
+//   suben desde Producción. Se guardan en la tabla calidad_cosecha.
+// - Cada lote del proceso trae la "Guía prod." = N° de guía de despacho: así los
+//   kilos reales del proceso reemplazan a los estimados de esa guía.
+// - Alerta si los totes de la guía no calzan con los envases de la recepción.
+// ================================================================
+const KG_TOTE = 8.5;
+let CALIDAD = [], SCHEMA_CAL = null;
+let CI = { procesos: [], recepciones: [], lotePorGuia: new Map(), recPorGuia: new Map(), recPorLote: new Map(), laborPorGuia: new Map() };
+async function sbOpt(q) {
+  try { const h = { apikey: SB_KEY }; if (SESSION?.access_token) h.Authorization = 'Bearer '+SESSION.access_token;
+    const r = await fetch(`${SB_URL}/rest/v1/${q}`, { headers: h }); if (!r.ok) return null; return await r.json(); }
+  catch(e) { return null; }
+}
+async function calidadCargar() {
+  const r = await sbOpt('calidad_cosecha?select=id,tipo,clave,temporada,fecha,datos,archivo&order=fecha.asc');
+  SCHEMA_CAL = r !== null; CALIDAD = r || []; calIndexar();
+}
+function calIndexar() {
+  const P = CALIDAD.filter(r=>r.tipo==='proceso').map(r=>r.datos), R = CALIDAD.filter(r=>r.tipo==='recepcion').map(r=>r.datos);
+  CI = { procesos: P, recepciones: R, lotePorGuia: new Map(), recPorGuia: new Map(), recPorLote: new Map(), laborPorGuia: new Map() };
+  P.forEach(p=>(p.lotes||[]).forEach(l=>{ if (l.guia_prod) CI.lotePorGuia.set(String(l.guia_prod), { ...l, proceso: p }); }));
+  R.forEach(r=>{ CI.recPorLote.set(r.lote, r); if (r.guia_prod) CI.recPorGuia.set(String(r.guia_prod), r); });
+  LABORES_DATA.forEach(l=>{ if (/cosecha/i.test(l.nombre||'')) cosGuias(l).forEach(g=>CI.laborPorGuia.set(g, l)); });
+}
+const cosGuias = l => (l.detalle?.guias||[]).map(String);
+function cosRepartoGuia(l, g) {
+  const pg = l.detalle?.por_guia?.[g];
+  if (pg) { const t = Object.values(pg).reduce((a,b)=>a+(+b||0),0); const ks = Object.keys(pg); return ks.map(q=>({ qid: +q, frac: t ? (+pg[q]||0)/t : 1/ks.length })); }
+  const gq = l.detalle?.guias_cuartel?.[g]; if (gq) return [{ qid: +gq, frac: 1 }];
+  const kc = l.detalle?.kg_cosecha || {}; const tot = Object.values(kc).reduce((a,b)=>a+(+b||0),0); const ks = Object.keys(kc);
+  return ks.map(q=>({ qid: +q, frac: tot ? (+kc[q]||0)/tot : 1/ks.length }));
+}
+// Kilos de una labor de cosecha por cuartel: { qid: {kg, real, est} } (real = proceso o planilla; est = totes × 8,5)
+function cosLaborKg(l) {
+  const out = {}; const add = (q, kg, real) => { const o = out[q] || (out[q] = { kg: 0, real: 0, est: 0 }); o.kg += kg; if (real) o.real += kg; else o.est += kg; };
+  const gs = cosGuias(l); const kc = l.detalle?.kg_cosecha || {}; const est = !!l.detalle?.estimado;
+  const totK = Object.values(kc).reduce((a,b)=>a+(+b||0),0);
+  const conLote = gs.filter(g=>CI.lotePorGuia.get(g)?.kilos);
+  if (!gs.length || !conLote.length) { Object.entries(kc).forEach(([q,v])=>add(+q, +v||0, !est)); return out; }
+  const sinLote = gs.filter(g=>!conLote.includes(g));
+  const kgLotes = conLote.reduce((a,g)=>a+CI.lotePorGuia.get(g).kilos,0);
+  conLote.forEach(g=>cosRepartoGuia(l,g).forEach(r=>add(r.qid, CI.lotePorGuia.get(g).kilos*r.frac, true)));
+  sinLote.forEach(g=>{ const tg = +l.detalle?.totes_guia?.[g];
+    const kg = tg ? tg*KG_TOTE : (est ? totK/gs.length : Math.max(0, totK-kgLotes)/sinLote.length);
+    cosRepartoGuia(l,g).forEach(r=>add(r.qid, kg*r.frac, !est && !tg)); });
+  return out;
+}
+function cosechaDetalle(qid, y) {
+  const t = tempAgricola(y); const o = { kg: 0, real: 0, est: 0, n: 0 };
+  LABORES_DATA.forEach(l=>{ if (!/cosecha/i.test(l.nombre||'')) return; const f = l.fecha_inicio||''; if (f<t.inicio || f>t.fin) return;
+    const x = cosLaborKg(l)[qid]; if (x && x.kg>0) { o.kg += x.kg; o.real += x.real; o.est += x.est; o.n++; } });
+  return o.n ? o : null;
+}
+// Reemplaza la suma simple de labores: ahora usa los kilos del proceso cuando existen
+function cosechaLabores(qid, y) { const d = cosechaDetalle(qid, y); return d ? d.kg : null; }
+
+// ---------- Alertas: totes de la guía vs envases de recepción / bultos del proceso ----------
+function cosAlertas(y) {
+  const t = tempAgricola(y ?? anioActualTemporada()); const out = [];
+  const enLabores = new Set();
+  LABORES_DATA.filter(l=>/cosecha/i.test(l.nombre||'') && l.fecha_inicio>=t.inicio && l.fecha_inicio<=t.fin).forEach(l=>{
+    const gs = cosGuias(l); gs.forEach(g=>enLabores.add(g)); if (!gs.length) return;
+    const tg = l.detalle?.totes_guia || null;
+    const env = g => CI.recPorGuia.get(g)?.envases ?? CI.lotePorGuia.get(g)?.bultos ?? null;
+    if (tg) gs.forEach(g=>{ const e = env(g), a = +tg[g]; if (e!=null && a && Math.abs(e-a)>0) out.push({ tipo: 'diferencia', l, guia: g, guiaTotes: a, recTotes: e }); });
+    else { const vals = gs.map(env); const tot = +l.detalle?.totes;
+      if (tot && vals.every(v=>v!=null)) { const s = vals.reduce((a,b)=>a+b,0); if (Math.abs(s-tot)>0) out.push({ tipo: 'diferencia', l, guia: gs.join(', '), guiaTotes: tot, recTotes: s }); } }
+  });
+  // lotes recibidos de productores de la app sin guía de despacho registrada
+  const prods = new Set(); CI.lotePorGuia.forEach((lt,g)=>{ if (enLabores.has(g)) prods.add(lt.proceso.productor_cod); });
+  CI.recepciones.forEach(r=>{ if (r.fecha<t.inicio || r.fecha>t.fin) return; if (prods.has(r.productor_cod) && r.guia_prod && !enLabores.has(String(r.guia_prod))) out.push({ tipo: 'sin_guia', rec: r }); });
+  return out;
+}
+
+// ---------- Asignación de procesos a cuarteles (por guía de despacho) ----------
+const titulo = s => String(s||'').toLowerCase().replace(/(^|\s)\S/g, m=>m.toUpperCase());
+function calCampoProductor(p) { const n = normF(p); if (/nehuentue/.test(n)) return 'El Carmen'; if (/miraflores/.test(n)) return 'Miraflores'; if (/canta agua/.test(n)) return 'Canta Agua'; if (/larroulet/.test(n)) return 'Larroulet Vignau'; return titulo(p); }
+// Filas de calidad: un registro por (proceso × lote × cuartel) con su fracción de kilos
+function calPartes(y) {
+  const t = tempAgricola(y); const out = [];
+  CI.procesos.forEach(p=>{ if (p.fecha<t.inicio || p.fecha>t.fin) return; const K = p.kilos || (p.lotes||[]).reduce((a,l)=>a+(l.kilos||0),0); if (!K) return;
+    (p.lotes||[]).forEach(lt=>{ const fl = (lt.kilos||0)/K; if (!fl) return; const l = CI.laborPorGuia.get(String(lt.guia_prod)); const rec = CI.recPorLote.get(lt.lote);
+      if (l) cosRepartoGuia(l, String(lt.guia_prod)).forEach(r=>out.push({ p, lt, rec, qid: r.qid, f: fl*r.frac, fr: r.frac }));
+      else out.push({ p, lt, rec, qid: null, f: fl, fr: 1, otro: `${titulo(rec?.huerto||'Huerto '+lt.csg)} · ${p.variedad}`, campoOtro: calCampoProductor(p.productor) }); }); });
+  return out;
+}
+const CAL_LISTA = ['L','XL','J','2J','3J','4J','5J'];
+const CATS_CAL = ['S1','S2','S3'];
+function calAgrupar(partes, grupoDe, filtroOtro) {
+  const G = new Map();
+  partes.forEach(x=>{
+    let key, nombre, q = null;
+    if (x.qid) { q = CUARTELES.find(c=>c.id===x.qid); if (!q) return; const g = grupoDe(q); if (g==null) return; key = nombre = g; }
+    else { if (!filtroOtro(x)) return; nombre = filtroOtro(x); key = 'otro:'+nombre; }
+    const o = G.get(key) || { nombre, otro: !x.qid, kg: 0, kex: 0, cat: {}, com: 0, des: 0, cal: {}, guias: new Set(), rw: 0, rexp: 0, qs: new Set() };
+    const p = x.p, f = x.f; if (q) o.qs.add(q.id);
+    o.kg += p.kilos*f; o.kex += (p.kg_export||0)*f; o.com += (p.kg_comercial||0)*f; o.des += ((p.kg_desecho||0)+(p.kg_merma||0))*f;
+    Object.entries(p.cat_kg||{}).forEach(([c,v])=>{ o.cat[c] = (o.cat[c]||0) + v*f; });
+    Object.entries(p.cal_kg||{}).forEach(([c,v])=>{ const k = CAL_LISTA.includes(c) ? c : (/^[6-9]J$/.test(c) ? '5J' : 'L'); o.cal[k] = (o.cal[k]||0) + v*f; });
+    o.guias.add(p.guia);
+    if (x.rec?.exp_est!=null) { const w = (x.rec.envases||1)*x.fr; o.rw += w; o.rexp += x.rec.exp_est*w; }
+    G.set(key, o);
+  });
+  return [...G.values()].map(o=>{ const ct = CAL_LISTA.reduce((a,k)=>a+(o.cal[k]||0),0);
+    return { ...o, pexp: o.kg ? 100*o.kex/o.kg : null, prec: o.rw ? o.rexp/o.rw : null,
+      pcat: Object.fromEntries([...CATS_CAL.map(c=>[c, o.kg ? 100*(o.cat[c]||0)/o.kg : 0]), ['Comercial', o.kg ? 100*o.com/o.kg : 0], ['Desecho y merma', o.kg ? 100*o.des/o.kg : 0]]),
+      pcal: Object.fromEntries(CAL_LISTA.map(k=>[k, ct ? 100*(o.cal[k]||0)/ct : 0])), p2j: ct ? 100*['2J','3J','4J','5J'].reduce((a,k)=>a+(o.cal[k]||0),0)/ct : null }; })
+    .sort((a,b)=>(a.otro-b.otro) || (b.kg-a.kg));
+}
+
+// ---------- Lector de PDF (pdf.js) y ZIP (JSZip) ----------
+async function cargarScript(src) { await new Promise((res, rej)=>{ const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = ()=>rej(new Error('No se pudo cargar '+src)); document.head.appendChild(s); }); }
+async function pdfjsCargar() {
+  if (!window.pdfjsLib) { await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+  return window.pdfjsLib;
+}
+async function leerPdfDole(buf) {
+  const lib = await pdfjsCargar(); const doc = await lib.getDocument({ data: new Uint8Array(buf) }).promise; const pags = [];
+  for (let i=1; i<=doc.numPages; i++) { const pg = await doc.getPage(i); const tc = await pg.getTextContent(); pags.push(tc.items.map(it=>({ str: it.str, x: it.transform[4], y: it.transform[5] }))); }
+  return parsePdfDole(pags);
+}
+async function archivosAPdfs(files) {
+  const out = [];
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) { if (!window.JSZip) await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+      const z = await JSZip.loadAsync(await f.arrayBuffer());
+      for (const n of Object.keys(z.files)) if (/\.pdf$/i.test(n) && !z.files[n].dir) out.push({ nombre: n.split('/').pop(), buf: await z.files[n].async('arraybuffer') }); }
+    else if (/\.pdf$/i.test(f.name)) out.push({ nombre: f.name, buf: await f.arrayBuffer() });
+  }
+  return out;
+}
+const temporadaDe = f => { const [yy, mm] = String(f).split('-').map(Number); return mm>=7 ? yy : yy-1; };
+let CAL_SUBIDA = null;
+function subirCalidad() {
+  if (SCHEMA_CAL===false) { alert('Falta crear la tabla calidad_cosecha en Supabase (SQL del administrador).'); return; }
+  CAL_SUBIDA = null;
+  showModal('📄 Subir recepciones o procesos (PDF de Dole)', `
+    <div class="small muted" style="margin-bottom:10px;">Elige uno o varios PDF de <b>planillas de recepción</b> o <b>guías de packing</b>, o un ZIP con varios. La app los lee y los cruza con las guías de despacho por el número de guía.</div>
+    <input type="file" id="cal-files" multiple accept=".pdf,.zip,application/pdf,application/zip" onchange="calLeerArchivos(this.files)" style="margin-bottom:12px;">
+    <div id="cal-prev"></div>`, async ()=>{ await calGuardarSubida(); });
+}
+async function calLeerArchivos(files) {
+  const box = el('cal-prev'); box.innerHTML = '<div class="loading"><div class="spinner"></div>Leyendo archivos…</div>';
+  try {
+    const pdfs = await archivosAPdfs([...files]); const res = [];
+    for (let i=0; i<pdfs.length; i++) { box.innerHTML = `<div class="loading"><div class="spinner"></div>Leyendo ${i+1} de ${pdfs.length}…</div>`;
+      try { const d = await leerPdfDole(pdfs[i].buf); d.archivo = pdfs[i].nombre; res.push(d); } catch(e) { res.push({ ok: false, archivo: pdfs[i].nombre, err: String(e.message||e) }); } }
+    const vistos = new Set(); const ok = res.filter(d=>d.ok).filter(d=>{ const k = d.tipo+'|'+(d.tipo==='proceso'?d.guia:d.lote); if (vistos.has(k)) return false; vistos.add(k); return true; });
+    const ya = new Set(CALIDAD.map(r=>r.tipo+'|'+r.clave));
+    CAL_SUBIDA = ok.map(d=>({ tipo: d.tipo, clave: String(d.tipo==='proceso'?d.guia:d.lote), temporada: temporadaDe(d.fecha), fecha: d.fecha, datos: d, archivo: d.archivo, usuario_id: myProfile().id, nuevo: !ya.has(d.tipo+'|'+(d.tipo==='proceso'?d.guia:d.lote)) }));
+    const P = CAL_SUBIDA.filter(r=>r.tipo==='proceso'), R = CAL_SUBIDA.filter(r=>r.tipo==='recepcion'); const malos = res.filter(d=>!d.ok);
+    const guiaDe = r => r.tipo==='proceso' ? (r.datos.lotes||[]).map(l=>l.guia_prod) : [r.datos.guia_prod];
+    const conGuia = CAL_SUBIDA.filter(r=>guiaDe(r).some(g=>CI.laborPorGuia.has(String(g)))).length;
+    box.innerHTML = `<div class="kpi-grid" style="margin-bottom:10px;">
+        <div class="metric"><div class="metric-label">Procesos</div><div class="metric-val">${P.length}</div><div class="metric-sub">${P.filter(r=>r.nuevo).length} nuevos</div></div>
+        <div class="metric"><div class="metric-label">Recepciones</div><div class="metric-val">${R.length}</div><div class="metric-sub">${R.filter(r=>r.nuevo).length} nuevas</div></div>
+        <div class="metric"><div class="metric-label">Cruzan con una guía de despacho</div><div class="metric-val">${conGuia}</div><div class="metric-sub">de ${CAL_SUBIDA.length}</div></div></div>
+      ${malos.length?`<div class="small" style="color:var(--red);margin-bottom:8px;">No se pudieron leer ${malos.length}: ${malos.map(m=>esc(m.archivo)).join(', ')}</div>`:''}
+      <div class="table-wrap" style="max-height:260px;"><table><thead><tr><th>Tipo</th><th>N°</th><th>Fecha</th><th>Productor</th><th>Variedad</th><th class="num">Kilos / envases</th><th class="num">% export.</th><th>Guía despacho</th></tr></thead>
+      <tbody>${CAL_SUBIDA.map(r=>{ const d = r.datos; return `<tr><td>${r.tipo==='proceso'?'Proceso':'Recepción'}${r.nuevo?'':' <span class="small muted">(ya estaba)</span>'}</td><td>${esc(r.clave)}</td><td>${fechaCorta(d.fecha)}</td><td class="small">${esc(titulo(d.productor||''))}</td><td>${esc(d.variedad||'')}</td>
+        <td class="num">${r.tipo==='proceso'?nf(d.kilos)+' kg':nf(d.envases)+' env.'}</td><td class="num">${r.tipo==='proceso'?nf(d.pct_export,1):nf(d.exp_est,0)}%</td>
+        <td class="small">${guiaDe(r).map(g=>CI.laborPorGuia.has(String(g))?`✅ ${esc(g)}`:`<span class="muted">${esc(g)}</span>`).join(' ')}</td></tr>`; }).join('')}</tbody></table></div>
+      <div class="src-note">Al guardar, los que ya estaban se actualizan. ✅ = guía de despacho registrada en la app (sus kilos estimados pasan a reales).</div>`;
+  } catch(e) { box.innerHTML = `<div class="empty" style="color:var(--red);">No se pudieron leer los archivos: ${esc(e.message||e)}</div>`; }
+}
+async function calGuardarSubida() {
+  if (!CAL_SUBIDA?.length) throw (alert('Elige primero los archivos.'), new Error('sin archivos'));
+  const filas = CAL_SUBIDA.map(({ nuevo, ...r })=>r);
+  const h = { apikey: SB_KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal', Authorization: 'Bearer '+SESSION.access_token };
+  for (let i=0; i<filas.length; i+=50) { const r = await fetch(`${SB_URL}/rest/v1/calidad_cosecha?on_conflict=tipo,clave`, { method: 'POST', headers: h, body: JSON.stringify(filas.slice(i,i+50)) });
+    if (!r.ok) { const t = await r.text(); alert('⚠️ Error al guardar: '+t.slice(0,200)); throw new Error(t); } }
+  await calidadCargar(); toast(`✅ ${filas.length} archivo(s) guardados`); destroyCharts(); produccion();
+}
+
+// ---------- Guía de despacho (bins y totes por cuartel, con foto) ----------
+let GD = null;
+function guiaDespacho(editId) {
+  const l = editId ? LABORES_DATA.find(x=>x.id===editId) : null;
+  const camposCer = CAMPOS.filter(c=>CUARTELES.some(q=>q.campo_id===c.id));
+  GD = l ? { id: l.id, fecha: l.fecha_inicio, guia: l.detalle?.guia_despacho || cosGuias(l)[0] || '', campo_id: l.campo_id, foto: l.detalle?.foto || null, notas: l.detalle?.notas_guia || '',
+        filas: Object.entries(l.detalle?.por_cuartel || {}).map(([q,v])=>({ qid: +q, bins: v.bins??'', totes: v.totes??'' })) }
+     : { fecha: ymd(hoyLocal()), guia: '', campo_id: camposCer[0]?.id, foto: null, notas: '', filas: [{ qid: '', bins: '', totes: '' }] };
+  if (!GD.filas.length) GD.filas = [{ qid: '', bins: '', totes: '' }];
+  showModal(l ? '🚚 Editar guía de despacho' : '🚚 Guía de despacho (cosecha del día)', `<div id="gd-body"></div>`, async ()=>{ await gdGuardar(); });
+  gdPintar();
+}
+function gdPintar() {
+  const qs = CUARTELES.filter(q=>q.campo_id===+GD.campo_id); const tot = GD.filas.reduce((a,f)=>a+(parseFloat(f.totes)||0),0), bins = GD.filas.reduce((a,f)=>a+(parseFloat(f.bins)||0),0);
+  el('gd-body').innerHTML = `<div style="display:grid;gap:12px;">
+    <div><label>📷 Foto de la guía</label>
+      <input type="file" accept="image/*" capture="environment" onchange="gdFoto(this.files[0])">
+      <div id="gd-foto" class="small muted" style="margin-top:4px;">${GD.fotoFile ? '✅ Foto lista para subir' : GD.foto ? '✅ Ya tiene foto' : 'Opcional, queda como respaldo.'}</div></div>
+    <div class="g2"><div><label>N° de guía</label><input class="big-input" type="text" inputmode="numeric" value="${esc(GD.guia)}" oninput="GD.guia=this.value.trim()" placeholder="Ej: 2808"></div>
+      <div><label>Fecha</label><input class="big-input" type="date" value="${GD.fecha}" onchange="GD.fecha=this.value"></div></div>
+    <div><label>Campo</label><select class="big-input" onchange="GD.campo_id=+this.value;GD.filas=[{qid:'',bins:'',totes:''}];gdPintar()">${CAMPOS.filter(c=>CUARTELES.some(q=>q.campo_id===c.id)).map(c=>`<option value="${c.id}" ${+GD.campo_id===c.id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></div>
+    <div><label>Cuartel, bins y totes</label>
+      ${GD.filas.map((f,i)=>`<div class="row" style="flex-wrap:nowrap;gap:8px;margin-bottom:8px;">
+        <select class="big-input" style="flex:2;" onchange="GD.filas[${i}].qid=+this.value"><option value="">Cuartel…</option>${qs.map(q=>`<option value="${q.id}" ${+f.qid===q.id?'selected':''}>${esc(q.nombre)}</option>`).join('')}</select>
+        <input class="big-input" style="flex:1;" type="text" inputmode="numeric" placeholder="Bins" value="${f.bins}" oninput="GD.filas[${i}].bins=this.value;gdTotales()">
+        <input class="big-input" style="flex:1;" type="text" inputmode="numeric" placeholder="Totes" value="${f.totes}" oninput="GD.filas[${i}].totes=this.value;gdTotales()">
+        ${GD.filas.length>1?`<button class="tbtn" onclick="GD.filas.splice(${i},1);gdPintar()">✕</button>`:''}</div>`).join('')}
+      <button class="tbtn" onclick="GD.filas.push({qid:'',bins:'',totes:''});gdPintar()">➕ Otro cuartel</button></div>
+    <div id="gd-tot" class="small" style="font-weight:700;">${gdTotTexto(bins, tot)}</div>
+    <div><label>Notas</label><input class="big-input" type="text" value="${esc(GD.notas)}" oninput="GD.notas=this.value" placeholder="Opcional"></div></div>`;
+}
+const gdTotTexto = (bins, tot) => `${nf(bins)} bins · ${nf(tot)} totes → <b>${nf(tot*KG_TOTE)} kg estimados</b> (${nf(KG_TOTE,1)} kg por tote). Se reemplazan por los kilos reales al subir la recepción y el proceso.`;
+function gdTotales() { const tot = GD.filas.reduce((a,f)=>a+(parseFloat(f.totes)||0),0), bins = GD.filas.reduce((a,f)=>a+(parseFloat(f.bins)||0),0); el('gd-tot').innerHTML = gdTotTexto(bins, tot); }
+function gdFoto(f) { GD.fotoFile = f || null; el('gd-foto').textContent = f ? `✅ ${f.name} (se sube al guardar)` : ''; }
+async function comprimirImagen(file, maxLado, calidad) {
+  const img = await new Promise((res, rej)=>{ const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, maxLado/Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+  return await new Promise(res=>c.toBlob(res, 'image/jpeg', calidad));
+}
+async function subirFotoGuia(file, guia) {
+  const blob = await comprimirImagen(file, 1600, .72); const path = `${GD.fecha.slice(0,4)}/${String(guia).replace(/\W/g,'')}_${Date.now()}.jpg`;
+  const r = await fetch(`${SB_URL}/storage/v1/object/guias-despacho/${path}`, { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer '+SESSION.access_token, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: blob });
+  if (r.ok) return { path };
+  // Sin espacio de fotos en Supabase: se guarda una versión chica dentro del registro
+  const chica = await comprimirImagen(file, 900, .55);
+  const data = await new Promise(res=>{ const fr = new FileReader(); fr.onload = ()=>res(fr.result); fr.readAsDataURL(chica); });
+  return { data };
+}
+async function gdGuardar() {
+  const g = String(GD.guia||'').trim(); if (!g) { alert('Escribe el N° de guía'); throw new Error('guia'); }
+  const filas = GD.filas.filter(f=>f.qid && (parseFloat(f.totes)||0)>0); if (!filas.length) { alert('Elige el cuartel y escribe los totes'); throw new Error('filas'); }
+  const otra = LABORES_DATA.find(l=>l.id!==GD.id && /cosecha/i.test(l.nombre||'') && cosGuias(l).includes(g));
+  if (otra) { alert(`La guía ${g} ya está registrada (${fechaCorta(otra.fecha_inicio)}).`); throw new Error('dup'); }
+  let foto = GD.foto; if (GD.fotoFile) foto = await subirFotoGuia(GD.fotoFile, g);
+  const totes = filas.reduce((a,f)=>a+(+f.totes||0),0), bins = filas.reduce((a,f)=>a+(+f.bins||0),0);
+  const por_cuartel = {}, kg = {}, pg = {};
+  filas.forEach(f=>{ const q = +f.qid; por_cuartel[q] = { totes: (por_cuartel[q]?.totes||0) + (+f.totes||0), bins: (por_cuartel[q]?.bins||0) + (+f.bins||0) }; });
+  Object.entries(por_cuartel).forEach(([q,v])=>{ kg[q] = Math.round(v.totes*KG_TOTE); pg[q] = v.totes; });
+  const qids = Object.keys(por_cuartel).map(Number);
+  const body = { campo_id: CUARTELES.find(q=>q.id===qids[0])?.campo_id || +GD.campo_id, cuartel_id: qids[0], cuartel_ids: qids, nombre: 'Cosecha', tipo: 'campo_general', categoria: 'general', mano_obra: 'campo', personal_tipo: 'campo',
+    fecha_inicio: GD.fecha, fecha_fin: GD.fecha, terminada: true,
+    notas: `Guía de despacho ${g}: ${bins} bins, ${totes} totes (${nf(totes*KG_TOTE)} kg estimados)${GD.notas?' · '+GD.notas:''}`,
+    detalle: { guias: [g], guia_despacho: g, estimado: true, totes, bins, totes_guia: { [g]: totes }, por_guia: { [g]: pg }, por_cuartel, kg_cosecha: kg, foto, notas_guia: GD.notas || null } };
+  if (GD.id) await sb('PATCH', `labores?id=eq.${GD.id}`, body); else await sb('POST', 'labores', { ...body, usuario_id: myProfile().id });
+  const nl = await sb('GET', 'labores?order=fecha_inicio.asc'); LABORES_DATA = nl || LABORES_DATA; calIndexar();
+  toast(`✅ Guía ${g} guardada: ${nf(totes)} totes`); destroyCharts(); renderPage();
+}
+async function verFotoGuia(id) {
+  const l = LABORES_DATA.find(x=>x.id===id); const f = l?.detalle?.foto; if (!f) return;
+  let src = f.data;
+  if (f.path) { const r = await fetch(`${SB_URL}/storage/v1/object/authenticated/guias-despacho/${f.path}`, { headers: { apikey: SB_KEY, Authorization: 'Bearer '+SESSION.access_token } });
+    if (!r.ok) { alert('No se pudo abrir la foto'); return; } src = URL.createObjectURL(await r.blob()); }
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out;';
+  ov.onclick = ()=>ov.remove(); ov.innerHTML = `<img src="${src}" style="max-width:100%;max-height:100%;border-radius:8px;">`; document.body.appendChild(ov);
+}
+
+// ---------- Página Producción (Cosechas) ----------
+let PROD_Y = null, PROD_TAB = 'kilos';
+function produccion() {
+  const v = PROD_VISTA; const y = PROD_Y ?? anioActualTemporada(); const lbl = a => `${a}-${String(a+1).slice(-2)}`;
+  const especies = [...new Set(CUARTELES.map(especieDe))].sort(); const enKg = v.metrica==='kg'; const u = enKg ? 'kg' : 'kg/ha';
+  const campoN = id => CAMPOS.find(c=>c.id===id)?.nombre || '?';
+  const filtro = q => (v.campo==='todos' || String(q.campo_id)===String(v.campo)) && (v.especie==='todas' || especieDe(q)===v.especie);
+  const qs = CUARTELES.filter(filtro);
+  const grupoDe = q => !filtro(q) ? null : v.grupo==='campo' ? campoN(q.campo_id) : v.grupo==='especie' ? especieDe(q) : v.grupo==='variedad' ? (q.variedad||q.nombre) : `${q.nombre} · ${campoN(q.campo_id)}`;
+  const nomG = ({campo:'Campo',cuartel:'Cuartel',especie:'Frutal',variedad:'Variedad'})[v.grupo];
+  const seg = (key, opts, fn='') => `<div class="seg">${opts.map(([k,l])=>`<button class="${v[key]===k?'on':''}" onclick="PROD_VISTA.${key}='${k}';destroyCharts();produccion()">${l}</button>`).join('')}</div>`;
+  const anios = [anioActualTemporada(), anioActualTemporada()-1, anioActualTemporada()-2];
+  const puedeGuia = esAdmin() || miRol()==='Jefe de Campo';
+  // ----- Kilos -----
+  const prev = [y-1, y-2];
+  const G = new Map(); const get = g => G.get(g) || (G.set(g, { g, ha: 0, est: 0, estHa: 0, prev: {}, prevHa: {}, act: 0, actReal: 0, actEst: 0, actHa: 0, ids: [] }), G.get(g));
+  qs.forEach(q=>{ const g = grupoDe(q); const o = get(g); const ha = +q.has||0; o.ha += ha; o.ids.push(q.id);
+    const e = estimadoKgHa(q, y); if (e) { o.est += e.kgha*ha; o.estHa += ha; }
+    prev.forEach(a=>{ const r = realTemporada(q, a); if (r) { o.prev[a] = (o.prev[a]||0) + r.kg; o.prevHa[a] = (o.prevHa[a]||0) + (r.kgha ? r.kg/r.kgha : ha); } });
+    const d = cosechaDetalle(q.id, y); const pr = d ? null : prodReal(q.id, y);
+    if (d) { o.act += d.kg; o.actReal += d.real; o.actEst += d.est; o.actHa += ha; } else if (pr) { o.act += kgTotales(pr); o.actReal += kgTotales(pr); o.actHa += haEfectiva(pr); } });
+  const K = [...G.values()].filter(o=>o.est || o.act || prev.some(a=>o.prev[a])).sort((a,b)=>(b.act||b.est)-(a.act||a.est));
+  const kv = (kg, ha) => kg ? (enKg ? kg : (ha ? kg/ha : null)) : null;
+  // ----- Calidad -----
+  const partes = calPartes(y);
+  const filtroOtro = x => { if (v.especie!=='todas' && !/cerez/i.test(v.especie)) return null; const cn = x.campoOtro; if (v.campo!=='todos' && campoN(+v.campo)!==cn) return null;
+    return v.grupo==='campo' ? cn : v.grupo==='especie' ? 'Cerezo' : v.grupo==='variedad' ? x.p.variedad : `${x.otro} · ${cn}`; };
+  const Q = calAgrupar(partes, grupoDe, filtroOtro);
+  const alertas = cosAlertas(y);
+  const T = Q.reduce((a,o)=>({ kg: a.kg+o.kg, kex: a.kex+o.kex }), { kg: 0, kex: 0 });
+  const tabs = [['kilos','⚖️ Kilos'],['export','📦 % Exportación'],['calidad','🏷️ Calidades'],['calibre','📏 Curva de calibre']];
+  const pct = x => x==null ? '—' : nf(x,1)+'%';
+  const totAct = K.reduce((a,o)=>({ act: a.act+o.act, real: a.real+o.actReal, est: a.est+o.actEst, ha: a.ha+o.actHa, e: a.e+o.est, eha: a.eha+o.estHa }), { act:0, real:0, est:0, ha:0, e:0, eha:0 });
+  let cuerpo = '';
+  if (PROD_TAB==='kilos') cuerpo = K.length ? `
+    <div class="kpi-grid" style="margin-bottom:12px;">
+      <div class="metric"><div class="metric-label">Cosechado ${lbl(y)}</div><div class="metric-val">${nf(kv(totAct.act, totAct.ha))}<small>${u}</small></div><div class="metric-sub">${totAct.est?`${nf(totAct.real)} kg reales + ${nf(totAct.est)} kg estimados por totes`:'todo con kilos reales'}</div></div>
+      <div class="metric"><div class="metric-label">Estimado (poda)</div><div class="metric-val">${nf(kv(totAct.e, totAct.eha))}<small>${u}</small></div><div class="metric-sub">${totAct.e?`cosechado = ${Math.round(100*totAct.act/totAct.e)}% de lo estimado`:'sin estimación'}</div></div></div>
+    <div style="height:${Math.max(240, K.length*(prev.length+2)*12+70)}px;"><canvas id="chKilos"></canvas></div>
+    <div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>${nomG}</th><th class="num">Ha</th><th class="num">Estimado</th>${prev.map(a=>`<th class="num">${lbl(a)}</th>`).join('')}<th class="num">${lbl(y)}</th><th class="num">de ello estimado por totes</th><th class="num">vs estimado</th></tr></thead>
+      <tbody>${K.map(o=>`<tr><td style="font-weight:700;min-width:180px;">${esc(o.g)}</td><td class="num">${nf(o.ha,2)}</td><td class="num muted">${nf(kv(o.est,o.estHa))}</td>
+        ${prev.map(a=>`<td class="num">${nf(kv(o.prev[a],o.prevHa[a]))}</td>`).join('')}<td class="num" style="font-weight:800;">${nf(kv(o.act,o.actHa))}</td>
+        <td class="num">${o.actEst?`<span style="color:var(--amber);font-weight:700;">${nf(kv(o.actEst,o.actHa))}</span>`:'—'}</td><td class="num">${o.est&&o.act?`${Math.round(100*o.act/o.est)}%`:'—'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="src-note">Temporada ${lbl(y)}: kilos del proceso del packing cuando ya llegó; si no, totes de la guía de despacho × ${nf(KG_TOTE,1)} kg (en naranjo). Estimado = conteo de poda.</div>`
+    : '<div class="empty">Sin cosechas ni estimación para este filtro.</div>';
+  else if (!Q.length) cuerpo = `<div class="empty">Sin procesos del packing para esta temporada y filtro.${esAdmin()?' Súbelos con "📄 Subir recepción o proceso".':''}</div>`;
+  else if (PROD_TAB==='export') cuerpo = `
+    <div class="kpi-grid" style="margin-bottom:12px;"><div class="metric"><div class="metric-label">Kilos procesados</div><div class="metric-val">${nf(T.kg)}<small>kg</small></div><div class="metric-sub">${new Set(partes.map(x=>x.p.guia)).size} guías de packing</div></div>
+      <div class="metric"><div class="metric-label">% exportación</div><div class="metric-val">${T.kg?nf(100*T.kex/T.kg,1):'—'}<small>%</small></div><div class="metric-sub">kg exportados / kg procesados</div></div></div>
+    <div style="height:${Math.max(220, Q.length*32+70)}px;"><canvas id="chExp"></canvas></div>
+    <div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>${nomG}</th><th class="num">Kg procesados</th><th class="num">Kg exportados</th><th class="num">% exportación</th><th class="num">Estimado en recepción</th><th class="num">Brecha (pts)</th><th class="num">Kg export./ha</th></tr></thead>
+      <tbody>${Q.map(o=>{ const ha = [...o.qs].reduce((a,id)=>a+(+CUARTELES.find(x=>x.id===id)?.has||0),0); const b = o.pexp!=null&&o.prec!=null ? o.pexp-o.prec : null; return `<tr><td style="font-weight:700;min-width:180px;">${esc(o.nombre)}${o.otro?'<div class="small muted">sin cuartel en la app</div>':''}</td>
+        <td class="num">${nf(o.kg)}</td><td class="num">${nf(o.kex)}</td><td class="num" style="font-weight:800;">${pct(o.pexp)}</td><td class="num">${pct(o.prec)}</td>
+        <td class="num">${b==null?'—':`<span style="color:${b<-3?'var(--red)':b<0?'var(--amber)':'var(--green)'};font-weight:700;">${b>0?'+':''}${nf(b,1)}</span>`}</td><td class="num">${ha?nf(o.kex/ha):'—'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  else if (PROD_TAB==='calidad') cuerpo = `
+    <div style="height:${Math.max(220, Q.length*32+70)}px;"><canvas id="chCalid"></canvas></div>
+    <div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>${nomG}</th><th class="num">Kg procesados</th>${[...CATS_CAL,'Comercial','Desecho y merma'].map(c=>`<th class="num">% ${c}</th>`).join('')}</tr></thead>
+      <tbody>${Q.map(o=>`<tr><td style="font-weight:700;min-width:180px;">${esc(o.nombre)}</td><td class="num">${nf(o.kg)}</td>${[...CATS_CAL,'Comercial','Desecho y merma'].map(c=>`<td class="num">${o.pcat[c]?nf(o.pcat[c],1)+'%':'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="src-note">S1, S2 y S3 = fruta embalada para exportación según la categoría de la guía de packing. Comercial = fruta comercial (industria). % sobre los kilos procesados.</div>`;
+  else if (PROD_TAB==='calibre') cuerpo = `
+    <div style="height:320px;"><canvas id="chCurva"></canvas></div>
+    <div class="table-wrap" style="margin-top:12px;"><table><thead><tr><th>${nomG}</th><th class="num">Kg exportados</th>${CAL_LISTA.map(c=>`<th class="num">${c}</th>`).join('')}<th class="num">≥ 2J</th></tr></thead>
+      <tbody>${Q.map(o=>`<tr><td style="font-weight:700;min-width:180px;">${esc(o.nombre)}</td><td class="num">${nf(o.kex)}</td>${CAL_LISTA.map(c=>`<td class="num">${o.pcal[c]?nf(o.pcal[c],1):'—'}</td>`).join('')}<td class="num" style="font-weight:800;">${pct(o.p2j)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="src-note">% de los kilos exportados en cada calibre (claro y oscuro juntos). Toca un nombre en la leyenda para ocultarlo o mostrarlo.</div>`;
+  // ----- Guías de despacho de la temporada -----
+  const t = tempAgricola(y);
+  const guias = LABORES_DATA.filter(l=>/cosecha/i.test(l.nombre||'') && l.fecha_inicio>=t.inicio && l.fecha_inicio<=t.fin && qs.some(q=>(l.cuartel_ids||[l.cuartel_id]).includes(q.id))).sort((a,b)=>b.fecha_inicio.localeCompare(a.fecha_inicio));
+  const alHTML = alertas.length ? `<div class="card" style="border-left:5px solid var(--red);"><details><summary style="cursor:pointer;font-weight:800;">⚠️ ${alertas.length} aviso${alertas.length===1?'':'s'} de cosecha: diferencias entre guía de despacho y recepción</summary>
+      <div class="table-wrap" style="margin-top:8px;"><table><thead><tr><th>Fecha</th><th>Guía</th><th>Cuartel</th><th>Aviso</th></tr></thead><tbody>${alertas.map(a=>a.tipo==='diferencia'
+        ? `<tr><td>${fechaCorta(a.l.fecha_inicio)}</td><td>${esc(a.guia)}</td><td class="small">${esc((a.l.cuartel_ids||[]).map(id=>CUARTELES.find(q=>q.id===id)?.nombre).join(', '))}</td><td>Guía: <b>${nf(a.guiaTotes)}</b> totes · recepción: <b>${nf(a.recTotes)}</b> envases (${a.recTotes-a.guiaTotes>0?'+':''}${nf(a.recTotes-a.guiaTotes)})</td></tr>`
+        : `<tr><td>${fechaCorta(a.rec.fecha)}</td><td>${esc(a.rec.guia_prod)}</td><td class="small">${esc(titulo(a.rec.huerto||''))} · ${esc(a.rec.variedad||'')}</td><td>Lote ${esc(a.rec.lote)} recibido (${nf(a.rec.envases)} envases) sin guía de despacho registrada en la app</td></tr>`).join('')}</tbody></table></div></details></div>` : '';
+  el('content').innerHTML = `
+    <div class="card"><div class="row" style="gap:14px;">
+      <div><label>Temporada</label><div class="seg">${anios.map(a=>`<button class="${a===y?'on':''}" onclick="PROD_Y=${a};destroyCharts();produccion()">${lbl(a)}</button>`).join('')}</div></div>
+      <div><label>Agrupar por</label>${seg('grupo',[['campo','Campo'],['cuartel','Cuartel'],['especie','Frutal'],['variedad','Variedad']])}</div>
+      <div><label>Medida</label>${seg('metrica',[['kg','Kilos totales'],['kgha','Kilos / ha']])}</div>
+      <div><label>Campo</label><select class="sel" onchange="PROD_VISTA.campo=this.value;destroyCharts();produccion()"><option value="todos">Todos</option>${CAMPOS.map(c=>`<option value="${c.id}" ${String(v.campo)===String(c.id)?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></div>
+      <div><label>Frutal</label><select class="sel" onchange="PROD_VISTA.especie=this.value;destroyCharts();produccion()"><option value="todas">Todos</option>${especies.map(e=>`<option ${v.especie===e?'selected':''}>${e}</option>`).join('')}</select></div>
+      <span class="spacer"></span>
+      <div class="row" style="gap:8px;">${puedeGuia?`<button class="tbtn tbtn-primary" onclick="guiaDespacho()">🚚 Guía de despacho</button>`:''}
+        ${esAdmin()?`<button class="tbtn" onclick="subirCalidad()">📄 Subir recepción o proceso</button><button class="tbtn" onclick="addProd()">+ Cosecha manual</button>`:''}</div>
+    </div>${SCHEMA_CAL===false&&esAdmin()?`<div class="small" style="color:var(--red);margin-top:8px;">Falta crear la tabla calidad_cosecha en Supabase para guardar recepciones y procesos.</div>`:''}</div>
+    ${alHTML}
+    <div class="card"><div class="card-header"><div class="seg">${tabs.map(([k,l])=>`<button class="${PROD_TAB===k?'on':''}" onclick="PROD_TAB='${k}';destroyCharts();produccion()">${l}</button>`).join('')}</div>
+      <div class="card-sub">por ${nomG.toLowerCase()} · temporada ${lbl(y)}</div></div>${cuerpo}</div>
+    <details class="card"><summary style="cursor:pointer;"><span class="card-title" style="display:inline-flex;">🚚 Guías de despacho ${lbl(y)} (${guias.length})</span></summary>
+      <div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>Fecha</th><th>Guía</th><th>Cuartel</th><th class="num">Bins</th><th class="num">Totes</th><th class="num">Kg</th><th>Estado</th><th></th></tr></thead>
+      <tbody>${guias.map(l=>{ const k = cosLaborKg(l); const kg = Object.values(k).reduce((a,o)=>a+o.kg,0), est = Object.values(k).reduce((a,o)=>a+o.est,0); const al = alertas.some(a=>a.l===l);
+        return `<tr><td>${fechaCorta(l.fecha_inicio)}</td><td>${esc(cosGuias(l).join(', ')||'—')}</td><td class="small">${esc((l.cuartel_ids||[l.cuartel_id]).map(id=>CUARTELES.find(q=>q.id===id)?.nombre).filter(Boolean).join(', '))}</td>
+          <td class="num">${l.detalle?.bins!=null?nf(l.detalle.bins):'—'}</td><td class="num">${l.detalle?.totes!=null?nf(l.detalle.totes):'—'}</td><td class="num">${nf(kg)}</td>
+          <td>${al?'⚠️ Diferencia':est>0?'<span style="color:var(--amber);font-weight:700;">⏳ Estimado</span>':'✅ Real'}</td>
+          <td style="white-space:nowrap;">${l.detalle?.foto?`<button class="tbtn tbtn-sm" onclick="verFotoGuia(${l.id})">📷</button>`:''}${puedeGuia&&l.detalle?.guia_despacho?` <button class="tbtn tbtn-sm" onclick="guiaDespacho(${l.id})">✏️</button>`:''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">Sin guías en esta temporada.</td></tr>'}</tbody></table></div></details>
+    <details class="card"><summary style="cursor:pointer;"><span class="card-title" style="display:inline-flex;">Ver o editar por cuartel</span> <span class="card-sub">· en cursiva: estimación según poda</span></summary>
+      <div style="margin-top:12px;">${tablaRegistroProdHTML(qs)}</div></details>`;
+  // ----- Gráficos -----
+  const lab = arr => arr.map(s=>s.length>32?s.slice(0,31)+'…':s);
+  const base = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10 } } } };
+  if (PROD_TAB==='kilos' && K.length && el('chKilos')) {
+    const ds = [{ label: 'Estimado (poda)', data: K.map(o=>kv(o.est,o.estHa)), backgroundColor: '#c9d2dc', stack: 'e', maxBarThickness: 12 },
+      ...prev.slice().reverse().map((a,i)=>({ label: lbl(a), data: K.map(o=>kv(o.prev[a],o.prevHa[a])), backgroundColor: SERIE_COLORES[i?1:0]+'99', stack: 'p'+a, maxBarThickness: 12 })),
+      { label: `${lbl(y)} real`, data: K.map(o=>o.actReal?kv(o.actReal,o.actHa):null), backgroundColor: '#1baf7a', stack: 'a', maxBarThickness: 12 },
+      { label: `${lbl(y)} estimado por totes`, data: K.map(o=>o.actEst?kv(o.actEst,o.actHa):null), backgroundColor: '#f2b33d', stack: 'a', maxBarThickness: 12 }];
+    CHARTS.prodK = new Chart(el('chKilos'), { type: 'bar', data: { labels: lab(K.map(o=>o.g)), datasets: ds }, options: { ...base,
+      plugins: { ...base.plugins, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${c.parsed.x!=null?nf(c.parsed.x):'—'} ${u}` } } },
+      scales: { x: { stacked: true, beginAtZero: true, grid: { color: GRID }, ticks: { callback: x=>nf(x) } }, y: { stacked: true, grid: { display: false } } } } });
+  }
+  if (PROD_TAB==='export' && Q.length && el('chExp')) CHARTS.prodE = new Chart(el('chExp'), { type: 'bar', data: { labels: lab(Q.map(o=>o.nombre)), datasets: [
+      { label: '% exportación (proceso)', data: Q.map(o=>o.pexp), backgroundColor: '#1baf7a', maxBarThickness: 14 },
+      { label: 'Estimado en recepción', data: Q.map(o=>o.prec), backgroundColor: '#c9d2dc', maxBarThickness: 14 }] },
+    options: { ...base, plugins: { ...base.plugins, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${c.parsed.x!=null?nf(c.parsed.x,1)+'%':'—'}` } } }, scales: { x: { min: 40, max: 100, grid: { color: GRID }, ticks: { callback: x=>x+'%' } }, y: { grid: { display: false } } } } });
+  if (PROD_TAB==='calidad' && Q.length && el('chCalid')) { const cols = { S1: '#0f7a52', S2: '#1baf7a', S3: '#8fd8b5', Comercial: '#f2b33d', 'Desecho y merma': '#d9534f' };
+    CHARTS.prodC = new Chart(el('chCalid'), { type: 'bar', data: { labels: lab(Q.map(o=>o.nombre)), datasets: Object.keys(cols).map(c=>({ label: c, data: Q.map(o=>Math.round(o.pcat[c]*10)/10), backgroundColor: cols[c], maxBarThickness: 18 })) },
+      options: { ...base, plugins: { ...base.plugins, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${nf(c.parsed.x,1)}%` } } }, scales: { x: { stacked: true, max: 100, grid: { color: GRID }, ticks: { callback: x=>x+'%' } }, y: { stacked: true, grid: { display: false } } } } }); }
+  if (PROD_TAB==='calibre' && Q.length && el('chCurva')) { const pal = ['#2a78d6','#1baf7a','#eb6834','#eda100','#8e5bd6','#e87ba4','#0f3d73','#6b8e23','#c0392b','#16a085'];
+    CHARTS.prodCal = new Chart(el('chCurva'), { type: 'line', data: { labels: CAL_LISTA, datasets: Q.map((o,i)=>({ label: o.nombre.length>30?o.nombre.slice(0,29)+'…':o.nombre, data: CAL_LISTA.map(c=>Math.round(o.pcal[c]*10)/10), borderColor: pal[i%pal.length], backgroundColor: pal[i%pal.length], tension: .3, borderWidth: 2, pointRadius: 3, hidden: i>=8 })) },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c=>`${c.dataset.label}: ${nf(c.parsed.y,1)}%` } } },
+        scales: { y: { beginAtZero: true, grid: { color: GRID }, ticks: { callback: x=>x+'%' } }, x: { grid: { display: false }, title: { display: true, text: 'Calibre', color: TXT2 } } } } }); }
+}
+
 // ---------- Cuaderno: contenido inicial (se carga una sola vez) ----------
 const CU_SEED_CARPETAS = [
   { id: 'pendientes_gen', nombre: 'General', icono: '📌', claves: '' },
