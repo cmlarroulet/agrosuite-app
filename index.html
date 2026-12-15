@@ -6589,18 +6589,18 @@ let ET_MEMO = {};
 const FMT_ET = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const horaLocalET = iso => { const d = new Date(iso); return isNaN(d) ? String(iso).slice(0,16) : FMT_ET.format(d).replace(' ', 'T'); };
 async function lecturasET(nombre, desde) {
-  const key = 'et2:'+nombre; let cache = await IDB.get(key) || { desde: null, rows: [] };
+  const key = 'et3:'+nombre; let cache = await IDB.get(key) || { desde: null, rows: [] };
   const H = () => ({ apikey: SB_KEY, Authorization: 'Bearer '+SESSION.access_token });
   async function traer(gte, lt) {
     const out = []; const PAGE = 1000; let offset = 0;
     while (true) {
-      let q = `station_readings?select=recorded_at,temp_c,humidity_pct,wind_speed_kmh,solar_rad_wm2,pressure_hpa&station_name=eq.${encodeURIComponent(nombre)}&recorded_at=gte.${gte}&order=recorded_at.asc&limit=${PAGE}&offset=${offset}`;
+      let q = `station_readings?select=recorded_at,temp_c,humidity_pct,wind_speed_kmh,solar_rad_wm2,pressure_hpa,rain_mm&station_name=eq.${encodeURIComponent(nombre)}&recorded_at=gte.${gte}&order=recorded_at.asc&limit=${PAGE}&offset=${offset}`;
       if (lt) q += `&recorded_at=lt.${lt}`;
       let r = await fetch(`${SB_URL}/rest/v1/${q}`, { headers: H() });
       if (r.status===401 && await refrescarSesion()) r = await fetch(`${SB_URL}/rest/v1/${q}`, { headers: H() });
       if (!r.ok) throw new Error('station_readings '+r.status);
       const page = await r.json();
-      page.forEach(x=>out.push({ t: horaLocalET(x.recorded_at), temp: x.temp_c, hum: x.humidity_pct, wind: x.wind_speed_kmh, rad: x.solar_rad_wm2, p: x.pressure_hpa }));
+      page.forEach(x=>out.push({ t: horaLocalET(x.recorded_at), temp: x.temp_c, hum: x.humidity_pct, wind: x.wind_speed_kmh, rad: x.solar_rad_wm2, p: x.pressure_hpa, rain: x.rain_mm }));
       if (page.length < PAGE) break; offset += PAGE;
     }
     return out;
@@ -6627,13 +6627,13 @@ function et0FAO56({ tmax, tmin, rhmax, rhmin, u2, rs, lat, z, doy, pres }) {
   return Math.max(0, et);
 }
 async function modeloET0(lat, lon, desde, hasta) {
-  const key = `omet:${lat.toFixed(3)},${lon.toFixed(3)}`; let c = await IDB.get(key);
+  const key = `omet3:${lat.toFixed(3)},${lon.toFixed(3)}`; let c = await IDB.get(key);
   if (!c || (Date.now()-c.ts) > 3*3600e3 || c.desde > desde) {
-    const hoy = ymd(hoyLocal()); const out = { ts: Date.now(), desde, d: {}, pron: {}, elev: null };
-    try { const r = await fetch(`https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&start_date=${desde}&end_date=${hoy}&daily=et0_fao_evapotranspiration&timezone=America%2FSantiago`);
-      if (r.ok) { const j = await r.json(); out.elev = j.elevation; j.daily.time.forEach((t,i)=>{ if (j.daily.et0_fao_evapotranspiration[i]!=null) out.d[t] = j.daily.et0_fao_evapotranspiration[i]; }); } } catch(e) { console.warn('ET0 modelo', e); }
-    try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=et0_fao_evapotranspiration&timezone=America%2FSantiago&forecast_days=8`);
-      if (r.ok) { const j = await r.json(); if (out.elev==null) out.elev = j.elevation; j.daily.time.forEach((t,i)=>{ if (t>hoy && j.daily.et0_fao_evapotranspiration[i]!=null) out.pron[t] = j.daily.et0_fao_evapotranspiration[i]; }); } } catch(e) { console.warn('ET0 pronóstico', e); }
+    const hoy = ymd(hoyLocal()); const out = { ts: Date.now(), desde, d: {}, pron: {}, ll: {}, pronLl: {}, elev: null };
+    try { const r = await fetch(`https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&start_date=${desde}&end_date=${hoy}&daily=et0_fao_evapotranspiration,precipitation_sum&timezone=America%2FSantiago`);
+      if (r.ok) { const j = await r.json(); out.elev = j.elevation; j.daily.time.forEach((t,i)=>{ if (j.daily.et0_fao_evapotranspiration[i]!=null) out.d[t] = j.daily.et0_fao_evapotranspiration[i]; if (j.daily.precipitation_sum[i]!=null) out.ll[t] = j.daily.precipitation_sum[i]; }); } } catch(e) { console.warn('ET0 modelo', e); }
+    try { const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=et0_fao_evapotranspiration,precipitation_sum&timezone=America%2FSantiago&forecast_days=16`);
+      if (r.ok) { const j = await r.json(); if (out.elev==null) out.elev = j.elevation; j.daily.time.forEach((t,i)=>{ if (t>=hoy && j.daily.precipitation_sum[i]!=null) out.pronLl[t] = j.daily.precipitation_sum[i]; if (t>hoy && j.daily.et0_fao_evapotranspiration[i]!=null) out.pron[t] = j.daily.et0_fao_evapotranspiration[i]; }); } } catch(e) { console.warn('ET0 pronóstico', e); }
     if (Object.keys(out.d).length || !c) { c = out; await IDB.set(key, c); }
   }
   return c;
@@ -6643,7 +6643,8 @@ async function serieET0(est, desde) {
   const mk = `${est.key}|${desde}`; const m = ET_MEMO[mk]; if (m && Date.now()-m.ts < 10*60e3) return m.v;
   const hoy = ymd(hoyLocal());
   const [rows, mod] = await Promise.all([lecturasET(est.nombre, desde).catch(e=>{ console.warn(e); return []; }), modeloET0(est.lat, est.lon, desde, hoy)]);
-  const z = mod.elev ?? 300; const porDia = {};
+  const z = mod.elev ?? 300; const porDia = {}; const llEst = {};
+  rows.forEach(r=>{ if (r.rain!=null && r.rain>=0 && r.rain<300) { const f = r.t.slice(0,10); llEst[f] = Math.max(llEst[f]||0, r.rain); } });
   rows.forEach(r=>{ const f = r.t.slice(0,10), h = r.t.slice(11,13); if (f>=hoy) return;
     if (r.temp==null || r.hum==null || r.rad==null || r.temp>55 || r.hum>100 || r.rad<0) return;
     const d = porDia[f] || (porDia[f] = { horas: {} }); d.horas[h] = r; });
@@ -6658,7 +6659,8 @@ async function serieET0(est, desde) {
       dias[f] = { et, fuente: 'est', n: hs.length, mod: mod.d[f] ?? null };
     } else if (mod.d[f]!=null) dias[f] = { et: mod.d[f], fuente: 'mod', n: hs.length, mod: mod.d[f] };
   }
-  const v = { dias, pron: mod.pron || {}, est, elev: z };
+  const lluvia = {}; for (let f = desde; f <= hoy; f = addDays(f, 1)) { const v = llEst[f] ?? mod.ll?.[f]; if (v!=null) lluvia[f] = v; }
+  const v = { dias, pron: mod.pron || {}, lluvia, pronLluvia: mod.pronLl || {}, est, elev: z };
   ET_MEMO[mk] = { ts: Date.now(), v }; return v;
 }
 const sumaET = (S, a, b) => { let s = 0, n = 0, m = 0; for (let f = a; f <= b; f = addDays(f, 1)) { const d = S.dias[f]; if (d) { s += d.et; n++; if (d.fuente==='mod') m++; } } return { s, n, m }; };
@@ -6676,6 +6678,7 @@ async function etMontar() {
   const inicioTemp = `${y}-09-01`; const desde = addDays(hoy, -45) < inicioTemp ? addDays(hoy, -45) : inicioTemp;
   let S; try { S = await serieET0(est, desde); } catch(e) { if (el('et-body')) el('et-body').innerHTML = `<div class="empty">No se pudo calcular la ET0: ${esc(e.message||e)}</div>`; return; }
   if (PAGE!=='riego' || !el('et-body')) return;
+  window.ET_S = S;
   const k7 = sumaET(S, addDays(hoy,-7), ayer), k14 = sumaET(S, addDays(hoy,-14), ayer), kT = sumaET(S, inicioTemp, ayer);
   const sumaMod = (a, b) => { let s = 0, n = 0; for (let f = a; f <= b; f = addDays(f, 1)) { const v = S.dias[f]?.mod; if (v!=null) { s += v; n++; } } return { s, n }; };
   const m7 = sumaMod(addDays(hoy,-7), ayer), m14 = sumaMod(addDays(hoy,-14), ayer);
@@ -6702,6 +6705,7 @@ async function etMontar() {
       <div class="metric"><div class="metric-label">Próximos 7 días (pronóstico)</div><div class="metric-val">${pr.length?nf(pr7,1):'—'}<small>mm</small></div><div class="metric-sub">${pr.length?nf(pr7/pr.length,1)+' mm/día · Open-Meteo':'sin pronóstico'}</div></div>
       <div class="metric"><div class="metric-label">Desde el 1 de septiembre</div><div class="metric-val">${nf(kT.s)}<small>mm</small></div><div class="metric-sub">${pctMod?`${pctMod}% de los días con modelo`:'todo con la estación'}</div></div></div>
     <div style="height:220px;"><canvas id="chET0"></canvas></div>
+    ${pautaHTML(S)}
     ${filasQ.length?`<div class="small" style="font-weight:800;margin:14px 0 4px;">Desde el último riego de cada cuartel</div>
     <div class="table-wrap"><table><thead><tr><th>Cuartel</th><th class="num">Kc</th><th>Último riego</th><th class="num">Días</th><th class="num">ET0 (mm)</th><th class="num">ETc (mm)</th><th class="num">ETc (m³/ha)</th><th class="num">Último riego (m³/ha)</th></tr></thead>
       <tbody>${filasQ.map(f=>`<tr><td style="font-weight:700;">${esc(f.q.nombre)}</td><td class="num">${nf(f.kc,2)}</td><td>${fechaCorta(f.ult)}</td><td class="num">${diffDays(hoy, f.ult)}</td>
@@ -6724,6 +6728,263 @@ async function etMontar() {
 }
 const _riegoBase = riego;
 riego = function() { _riegoBase(); etMontar(); };
+
+
+// ================================================================
+// RECOMENDACIÓN DE RIEGO POR SECTOR (pauta semanal) — dentro de la tarjeta ET0.
+// Parámetros por sector (Kc, mm/h de aforo, eficiencia, lámina a reponer del
+// estanque, sector de la app) se editan en la app (Administrador) y quedan en
+// usuarios.thresholds.pauta_riego del Administrador; la base inicial vino de
+// CONTROL_RIEGO.xlsx. Ajustes manuales de horas por día (Administrador y
+// Encargado de Riego) quedan en pauta_riego.manual y el resto se recalcula.
+// ET0 semana = ET0 últimos 7 días + Δ pronóstico. Lluvia: aporta mm ÷ 3
+// (semana anterior medida + semana pronosticada); con 5 mm o más en el día
+// pronosticado no se riega ese día y la pauta se corre.
+// ETc = (ET0 × Kc − lluvia efectiva) ÷ eficiencia; horas = ETc ÷ mm/h.
+// Riegos = ETc neta ÷ lámina (hacia arriba). Domingo sin riego; La Tuna
+// tampoco el sábado. Compara con las horas registradas en Riego.
+// ================================================================
+const PAUTA_DEF = [{"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "1 Sweet Aryana alv", "suelo": "S Aryana Parrón", "ha": 2, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "2 Crz Santina", "suelo": "Santina Parrón 1", "ha": 2, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "3 Crz Santina", "suelo": "Santina Parrón 2", "ha": 2, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "4 Merlot", "suelo": "Merlot 1", "ha": 2.9, "mmh": 2, "efic": 0.9, "kc": 0.8, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "5 Merlot", "suelo": "Merlot 2", "ha": 2.9, "mmh": 2, "efic": 0.9, "kc": 0.8, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "1 RD/G6", "suelo": "Royal Dawn y Santina 1", "ha": 1.6, "mmh": 1.6, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "2 RD/G6", "suelo": "Royal Dawn y Santina 2", "ha": 1.7, "mmh": 1.6, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "6 RD/G6", "suelo": "Royal Dawn y Santina 1", "ha": 1.6, "mmh": 2.083, "efic": 0.7, "kc": null, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "7 RD/G6", "suelo": "Royal Dawn y Santina 2", "ha": 1.7, "mmh": 2.083, "efic": 0.7, "kc": null, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "3 Lps/Colt", "suelo": "Lapins KGB 1", "ha": 1.1, "mmh": 2.5, "efic": 0.9, "kc": 0.9, "lam": 15.29}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "4 Lps/Colt", "suelo": "Lapins KGB 2", "ha": 1.1, "mmh": 2.5, "efic": 0.9, "kc": 0.9, "lam": 15.29}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "5 Sweet Aryana KGB", "suelo": "S Aryana KGB", "ha": 1.1, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "1 Cerezos", "suelo": "Santina UFO", "ha": 2.12, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 7.06}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "2 Cerezos", "suelo": "Lapins UFO 1", "ha": 2.11, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.06}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "3 Cerezos", "suelo": "Lapins UFO 2", "ha": 1.99, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.94}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "4 Perales", "suelo": "Perales 1", "ha": 1.65, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "5 Perales", "suelo": "Perales 2", "ha": 1.48, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "6 Perales", "suelo": "Perales 3", "ha": 1.92, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "7 Perales", "suelo": "Perales 4", "ha": 1.83, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "1 Sweet Aryana", "suelo": "S Aryana", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 9.26}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "2 Sweet Aryana", "suelo": "S Aryana", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 9.26}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "3 Sweet Lorens", "suelo": "S Lorenz", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 8.33}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "4 Sweet Lorens", "suelo": "S Lorenz", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 8.33}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "5 Nimba", "suelo": "Nimba", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 7.41}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "6 Nimba", "suelo": "Nimba", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 7.41}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "1 Chardonnay", "suelo": "Chardonnay 1", "ha": 1.8, "mmh": 2.727, "efic": 0.9, "kc": 0.8, "lam": 9.21}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "2 Chardonnay", "suelo": "Chardonnay 2", "ha": 1.8, "mmh": 2.727, "efic": 0.9, "kc": 0.8, "lam": 9.21}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "3 Ciruelos", "suelo": "Ciruelos Ed 1", "ha": 2, "mmh": 3.429, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "4 Ciruelos", "suelo": "Ciruelos Ed 2", "ha": 2, "mmh": 3.429, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "5 Ciruelos", "suelo": "Ciruelos Ben 1", "ha": 2, "mmh": 4, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "6 Ciruelos", "suelo": "Ciruelos Ben 2", "ha": 2, "mmh": 4, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "7 Santina", "suelo": "Santina", "ha": 2.8, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 7.94}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "3 Cerezos Regina/Skeena", "suelo": "Cerezos 1", "ha": 3.765, "mmh": 1.917, "efic": 0.9, "kc": 0.9, "lam": 5.95}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "4 Cerezos Regina/Skeena", "suelo": "Cerezos 2", "ha": 3.765, "mmh": 1.917, "efic": 0.9, "kc": 0.9, "lam": 5.95}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "1 Rainier", "suelo": "Reinier - Lapins 1", "ha": 4.22, "mmh": 1.538, "efic": 0.9, "kc": 0.9, "lam": 5.56}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "2 Rainier", "suelo": "Reinier - Lapins 2", "ha": 4.45, "mmh": 1.333, "efic": 0.9, "kc": 0.9, "lam": 4.63}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "5 Cerezos Kordia", "suelo": "Cerezo 3 - Kordia", "ha": 3.78, "mmh": 2.3, "efic": 0.9, "kc": 0.8, "lam": 7.14}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "6 Tintorera", "suelo": "Tintorera 6", "ha": 2.54, "mmh": 1.905, "efic": 0.7, "kc": 0.8, "lam": 13.97}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "7 Tintorera", "suelo": "Tintorera 7", "ha": 2.6, "mmh": 2.73, "efic": 0.7, "kc": 0.8, "lam": 13.97}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "8 Crimson", "suelo": "Crimson", "ha": 2.46, "mmh": 2.73, "efic": 0.7, "kc": 0.75, "lam": 11.64}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "1 PL", "suelo": "Pink Lady 1", "ha": 2.02, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "2 PL", "suelo": "Pink Lady 2", "ha": 1.92, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "3 PL", "suelo": "Pink Lady 3", "ha": 1.94, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "4 PL", "suelo": "Pink Lady 4", "ha": 1.9, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "5 GP", "suelo": "Gala 5", "ha": 2, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "6 GP", "suelo": "Gala 6", "ha": 2.07, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "7 GS", "suelo": "Pink Lady y Granny 7", "ha": 2.06, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "8 GS", "suelo": "Pink Lady y Granny 8", "ha": 2.08, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "9 FJ", "suelo": "Fuji 9", "ha": 2.07, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "10 FJ", "suelo": "Fuji 10", "ha": 1.97, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "11 GP", "suelo": "Gala y Granny N-S", "ha": 2.46, "mmh": 3.875, "efic": 0.7, "kc": 1.0, "lam": 18.34}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "12 GP", "suelo": "Gala y Granny BP", "ha": 2.46, "mmh": 3.875, "efic": 0.7, "kc": 1.0, "lam": 18.34}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "13 Fuji", "suelo": "Fuji Tranque", "ha": 2, "mmh": 3.875, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "1 Crz Viejos", "suelo": "MANZANOS ALTA DENSIDAD", "ha": 2.9, "mmh": 3.429, "efic": 0.9, "kc": 0.4, "lam": 13.1}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "2 Crz Viejos y PL", "suelo": "MANZANOS ALTA DENSIDAD", "ha": 2.87, "mmh": 3.243, "efic": 0.9, "kc": 0.4, "lam": 13.1}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "3 Lapins", "suelo": "Lapins Miguel", "ha": 3.22, "mmh": 3, "efic": 0.9, "kc": 0.9, "lam": 15.29}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "4 Santina", "suelo": "Santina Miguel", "ha": 3.22, "mmh": 3, "efic": 0.9, "kc": 1.0, "lam": 15.29}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "5 Gala P y Lapins", "suelo": "Lapins Atravesadas", "ha": 3.2, "mmh": 3.243, "efic": 0.9, "kc": 0.9, "lam": 10.75}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "6 Santina", "suelo": "Santina Maxma 14", "ha": 3.14, "mmh": 3, "efic": 0.9, "kc": 1.0, "lam": 11.79}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "7 Scarlet", "suelo": "Scarlett oficina", "ha": 2.92, "mmh": 3, "efic": 0.9, "kc": 1.0, "lam": 11.94}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "1 Lapins", "suelo": "Lapins 1", "ha": 1.51, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "2 Lapins", "suelo": "Lapins 2", "ha": 1.49, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "3 Skenna", "suelo": "Skeena 3", "ha": 2, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.73}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "4 Skenna", "suelo": "Skeena 4", "ha": 2, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.73}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "5 Lapins", "suelo": "Lapins 5", "ha": 1.93, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 8.19}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "6 Lapins", "suelo": "Lapins 6", "ha": 1.93, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 8.19}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "7 Regina", "suelo": "Regina 7", "ha": 2.08, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.94}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "1 Regina", "suelo": "1 Regina", "ha": 2.15, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.94}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "2 Regina", "suelo": "2 Regina", "ha": 2.03, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "3 Regina", "suelo": "3 Regina", "ha": 2.04, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "4 S Aryana", "suelo": "4 S Aryana KGB", "ha": 2.15, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 7.17}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "5 Santina", "suelo": "5 Santina Maxma 14", "ha": 2.03, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 8.19}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "6 Reinier", "suelo": "6 R Rainier", "ha": 2.06, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 8.19}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "7 Santina", "suelo": "7 Santina Maxma 60", "ha": 2.8, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 8.19}];
+const LLUVIA_CORTE = 5, LLUVIA_FACTOR = 3;
+let PAUTA_VISTA = { campo: null, inicio: 'manana', editar: false };
+function pautaAdmin() { return ALL_USERS.filter(u=>u.rol==='Administrador').sort((x,y)=>(Array.isArray(y.thresholds?.pauta_riego?.sectores)?1:0)-(Array.isArray(x.thresholds?.pauta_riego?.sectores)?1:0) || x.id-y.id)[0] || null; }
+function pautaCfg() { return pautaAdmin()?.thresholds?.pauta_riego || {}; }
+function pautaSectores() { const c = pautaCfg(); return Array.isArray(c.sectores) ? c.sectores : PAUTA_DEF; }
+const puedeEditarPauta = () => esAdmin();
+const puedeAjustarHoras = () => esAdmin() || miRol()==='Encargado de Riego';
+async function guardarPauta(parcial) {
+  const a = pautaAdmin(); if (!a) throw new Error('No hay Administrador');
+  const t = a.thresholds || {}; const nuevo = { ...t, pauta_riego: { ...(t.pauta_riego||{}), ...parcial } };
+  await sb('PATCH', `usuarios?id=eq.${a.id}`, { thresholds: nuevo });
+  a.thresholds = nuevo; if (SESSION?.profile?.id===a.id) SESSION.profile.thresholds = nuevo;
+}
+const pautaDiasNo = campo => /tuna/i.test(campo) ? [0,6] : [0];
+const DIA_CORTO = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+const dowDe = f => new Date(f+'T12:00:00').getDay();
+const normP = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\(.*?\)/g,' ').replace(/\bs\b/g,'sweet').replace(/z/g,'s').replace(/\s+/g,' ').trim();
+// sector de la app (para las horas reales): el elegido, o el que calza por nombre
+function pautaSectorApp(x, lista) {
+  if (x.sector_id) return x.sector_id;
+  const campo = CAMPOS.find(c=>c.nombre===x.campo); if (!campo) return null;
+  const app = SECTORES_RIEGO.filter(s=>s.campo_id===campo.id); const ns = normP(x.suelo);
+  const exacto = app.filter(s=>normP(s.nombre)===ns); if (exacto.length===1) return exacto[0].id;
+  const mismos = lista.filter(y=>y.campo===x.campo && normP(y.suelo)===ns);
+  const cands = app.filter(s=>{ const n = normP(s.nombre); return n.startsWith(ns+' ') && /^\d+$/.test(n.slice(ns.length+1)); }).sort((a,b)=>normP(a.nombre).localeCompare(normP(b.nombre), 'es', { numeric: true }));
+  const k = mismos.indexOf(x); return cands[k]?.id ?? null;
+}
+function pautaPeriodo() {
+  const hoy = ymd(hoyLocal());
+  if (PAUTA_VISTA.inicio==='pasada') return addDays(hoy, -7);
+  if (PAUTA_VISTA.inicio==='lunes') return addDays(hoy, (8 - dowDe(hoy)) % 7 || 7);
+  return addDays(hoy, 1);
+}
+function pautaCalcular(S, campo) {
+  const hoy = ymd(hoyLocal()); const ini = pautaPeriodo();
+  const dias = Array.from({length:7}, (_,i)=>addDays(ini, i));
+  const refFin = addDays(ini < hoy ? ini : hoy, -1), refIni = addDays(refFin, -6);
+  const ant = sumaET(S, refIni, refFin); const et0Ant = ant.s, promAnt = ant.n ? ant.s/ant.n : 0;
+  let lluviaAnt = 0; for (let f = refIni; f <= refFin; f = addDays(f,1)) lluviaAnt += S.lluvia?.[f] || 0;
+  const et0Dia = dias.map(f=> f<hoy ? (S.dias[f]?.et ?? null) : (S.pron[f] ?? null));
+  const llDia = dias.map(f=> f<hoy ? (S.lluvia?.[f] ?? 0) : (S.pronLluvia?.[f] ?? 0));
+  let faltan = 0; const et0Sem = et0Dia.reduce((a,v)=>{ if (v==null) { faltan++; return a + promAnt; } return a + v; }, 0);
+  const delta = et0Sem - et0Ant; const lluviaSem = llDia.reduce((a,b)=>a+b,0);
+  const lluviaEf = (lluviaAnt + lluviaSem) / LLUVIA_FACTOR;
+  const no = pautaDiasNo(campo);
+  const diaLluvia = dias.map((f,i)=> f>=hoy && llDia[i] >= LLUVIA_CORTE);
+  const permit = dias.map((f,i)=> (no.includes(dowDe(f)) || diaLluvia[i]) ? -1 : i).filter(i=>i>=0);
+  const lista = pautaSectores(); const manual = pautaCfg().manual || {};
+  const secs = lista.filter(x=>x.campo===campo);
+  const equipos = []; const porEq = {};
+  secs.forEach(x=>{ if (!porEq[x.equipo]) { porEq[x.equipo] = { nombre: x.equipo, filas: [], carga: dias.map(()=>0) }; equipos.push(porEq[x.equipo]); } });
+  const filas = secs.map(x=>{
+    const f = { ...x, key: `${x.campo}|${x.sector}`, horasDia: dias.map(()=>0), manual: dias.map(()=>false), real: dias.map(()=>0) };
+    f.appId = pautaSectorApp(x, lista);
+    if (f.appId) RIEGOS.forEach(r=>{ const i = dias.indexOf(r.fecha); if (i>=0 && r.sector_id===f.appId) f.real[i] += +r.horas || 0; });
+    if (x.kc==null || x.kc==='' || !x.mmh || !x.efic) { f.inactivo = true; return f; }
+    f.etcNeta = Math.max(0, et0Sem * x.kc - lluviaEf); f.etcBruta = f.etcNeta / x.efic; f.hSem = f.etcBruta / x.mmh;
+    f.hMax = x.lam ? x.lam / x.efic / x.mmh : null; f.m3 = f.etcBruta * 10 * x.ha;
+    dias.forEach((d,i)=>{ const k = `${f.key}|${d}`; if (manual[k]!=null) { f.horasDia[i] = +manual[k]; f.manual[i] = true; porEq[x.equipo].carga[i] += +manual[k]; } });
+    return f;
+  });
+  filas.forEach(f=>{
+    const eq = porEq[f.equipo]; eq.filas.push(f); if (f.inactivo) return;
+    const fijo = f.horasDia.reduce((a,b)=>a+b,0); const R = Math.max(0, f.hSem - fijo);
+    const libres = permit.filter(i=>!f.manual[i]); const L = libres.length;
+    const nNec = R > 0.01 ? Math.max(1, Math.ceil(R * f.mmh * f.efic / (f.lam || 1e9) - 1e-9)) : 0;
+    f.n = Math.min(nNec, L); f.superaLam = nNec > L && L > 0; f.deficit = (R > 0.01 && !L) ? R : 0;
+    f.h = f.n ? R / f.n : 0; f.cada = f.n + f.manual.filter((m,i)=>m && f.horasDia[i]>0).length; f.cada = f.cada ? 7 / f.cada : null;
+    if (f.n) {
+      let mejor = null;
+      for (let off = 0; off < L; off++) {
+        const idx = [...new Set(Array.from({length:f.n}, (_,i)=>(off + Math.floor(i*L/f.n)) % L))].map(k=>libres[k]);
+        const c = eq.carga.slice(); idx.forEach(i=>c[i]+=f.h);
+        const score = Math.max(...c)*1000 + c.reduce((a,b)=>a+b*b,0);
+        if (!mejor || score < mejor.score) mejor = { idx, score };
+      }
+      mejor.idx.forEach(i=>{ f.horasDia[i] = f.h; eq.carga[i] += f.h; });
+    }
+    f.hPlan = f.horasDia.reduce((a,b)=>a+b,0);
+  });
+  return { dias, no, et0Ant, et0Sem, delta, faltan, lluviaAnt, lluviaSem, lluviaEf, llDia, diaLluvia, equipos, campo, hoy, refIni, refFin };
+}
+const hFmt = h => h ? nf(Math.round(h*4)/4, 2).replace(/,00$/,'').replace(/(,\d)0$/,'$1') : '';
+const hFmt0 = h => hFmt(h) || '0';
+function pautaHTML(S) {
+  const lista = pautaSectores();
+  const campos = [...new Set(lista.map(x=>x.campo))];
+  const appCampo = CAMPOS.find(c=>c.id===RIEGO_VISTA.campo)?.nombre;
+  if (!PAUTA_VISTA.campo || !campos.includes(PAUTA_VISTA.campo)) PAUTA_VISTA.campo = campos.includes(appCampo) ? appCampo : campos[0];
+  const P = pautaCalcular(S, PAUTA_VISTA.campo);
+  const chip = (on, txt, js) => `<button class="${on?'on':''}" onclick="${js}">${esc(txt)}</button>`;
+  const q = v => String(v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+  const noTxt = P.no.length===2 ? 'sábado ni domingo' : 'domingo';
+  const activas = P.equipos.flatMap(eq=>eq.filas.filter(f=>!f.inactivo));
+  const totH = activas.reduce((a,f)=>a+f.hPlan,0), totM3 = activas.reduce((a,f)=>a+f.hPlan*f.mmh*10*f.ha,0);
+  const avisos = [];
+  P.equipos.forEach(eq=>{ const mx = Math.max(...eq.carga); if (mx > 24) avisos.push(`⚠️ Bomba ${esc(eq.nombre)}: un día suma ${hFmt(mx)} h, más de 24 h.`); });
+  const sup = activas.filter(f=>f.superaLam); if (sup.length) avisos.push(`⚠️ ${sup.map(f=>esc(f.sector)).join(', ')}: no alcanzan los días disponibles; cada riego pasa la lámina a reponer.`);
+  const def = activas.filter(f=>f.deficit); if (def.length) avisos.push(`⚠️ Sin días libres para completar: ${def.map(f=>`${esc(f.sector)} (faltan ${hFmt(f.deficit)} h)`).join(', ')}.`);
+  const exc = activas.filter(f=>f.hPlan > f.hSem + 0.25); if (exc.length) avisos.push(`ℹ️ Con los ajustes manuales se riega más de lo recomendado en: ${exc.map(f=>`${esc(f.sector)} (+${hFmt(f.hPlan-f.hSem)} h)`).join(', ')}.`);
+  if (P.diaLluvia.some(Boolean)) avisos.push(`🌧️ Lluvia de ${LLUVIA_CORTE} mm o más pronosticada el ${P.dias.filter((d,i)=>P.diaLluvia[i]).map(d=>`${DIA_CORTO[dowDe(d)]} ${fechaCorta(d)}`).join(', ')}: ese día no se riega y la pauta se corre.`);
+  if (P.faltan) avisos.push(`ℹ️ ${P.faltan} día(s) sin ET0: se usó el promedio de la semana anterior.`);
+  const ds = P.dias;
+  const gris = i => P.no.includes(dowDe(ds[i])) || P.diaLluvia[i];
+  const cab = ds.map((f,i)=>`<th class="num" style="${gris(i)?'background:#eceeea;color:#9aa39c;':''}">${DIA_CORTO[dowDe(f)]}<br><span style="font-weight:500">${fechaCorta(f)}</span>${P.llDia[i]>=0.5?`<br><span style="color:#2a78d6;font-weight:700;">🌧️ ${nf(P.llDia[i],1)}</span>`:''}</th>`).join('');
+  const ajusta = puedeAjustarHoras();
+  const celda = (f, i) => {
+    const no = P.no.includes(dowDe(ds[i])); const h = f.horasDia[i]; const man = f.manual[i];
+    const clic = ajusta && !no ? ` onclick="pautaEditarHoras('${q(f.key)}','${ds[i]}')" title="Cambiar horas" ` : '';
+    const st = `${gris(i)&&!h?'background:#f3f4f1;color:#b5bcb6;':''}${clic?'cursor:pointer;':''}${man?'color:#2a78d6;font-weight:800;text-decoration:underline dotted;':''}`;
+    const real = f.real[i] ? `<div class="small" style="color:#4b6b55;font-weight:700;">✔ ${hFmt(f.real[i])}</div>` : '';
+    return `<td class="num" style="${st}"${clic}>${man?hFmt0(h)+' ✏️':(no&&!h?'—':(h?hFmt(h):(P.diaLluvia[i]?'🌧️':'')))}${real}</td>`;
+  };
+  const sumaCarga = arr => arr.map((h,i)=>`<td class="num" style="font-weight:800;${gris(i)&&!h?'background:#f3f4f1;color:#b5bcb6;':''}${h>24?'color:#c0392b;':''}">${P.no.includes(dowDe(ds[i]))&&!h?'—':hFmt(h)}</td>`).join('');
+  const hayManual = activas.some(f=>f.manual.some(Boolean));
+  // comparación recomendado vs regado (días ya cumplidos del período)
+  const hechos = ds.map((d,i)=>d < P.hoy ? i : -1).filter(i=>i>=0);
+  let comp = '';
+  if (hechos.length) {
+    const filasC = activas.map(f=>{ const rec = hechos.reduce((a,i)=>a+f.horasDia[i],0), real = hechos.reduce((a,i)=>a+f.real[i],0); const d = real - rec; return { f, rec, real, d, mm: d*f.mmh*f.efic, pct: rec ? real/rec : null }; });
+    const tR = filasC.reduce((a,x)=>a+x.rec,0), tReal = filasC.reduce((a,x)=>a+x.real,0);
+    comp = `<div class="small" style="font-weight:800;margin:14px 0 4px;">📊 Recomendado vs regado (${fechaCorta(ds[hechos[0]])} al ${fechaCorta(ds[hechos[hechos.length-1]])})</div>
+    <div class="table-wrap"><table><thead><tr><th>Sector</th><th class="num">Recomendado (h)</th><th class="num">Regado (h)</th><th class="num">Δ horas</th><th class="num">Δ mm</th><th class="num">% cumplido</th><th>Estado</th></tr></thead>
+    <tbody>${filasC.map(x=>{ const st = !x.f.appId ? ['Sin sector en la app','#9aa39c'] : x.pct==null ? (x.real?['Riego sin recomendación','#2a78d6']:['—','#9aa39c']) : x.pct > 1.15 ? ['Exceso','#2a78d6'] : x.pct < 0.85 ? ['Déficit','#c0392b'] : ['OK','#2e7d4f'];
+      return `<tr><td style="font-weight:700;white-space:nowrap;">${esc(x.f.sector)}</td><td class="num">${hFmt0(x.rec)}</td><td class="num">${x.f.appId?hFmt0(x.real):'—'}</td><td class="num" style="font-weight:800;color:${st[1]};">${x.f.appId?(x.d>0?'+':'')+nf(x.d,1):'—'}</td><td class="num">${x.f.appId?(x.mm>0?'+':'')+nf(x.mm,1):'—'}</td><td class="num">${x.pct!=null&&x.f.appId?nf(x.pct*100)+'%':'—'}</td><td style="color:${st[1]};font-weight:700;">${st[0]}</td></tr>`; }).join('')}
+      <tr style="background:#f6f8f4;font-weight:800;"><td>Total</td><td class="num">${hFmt0(tR)}</td><td class="num">${hFmt0(tReal)}</td><td class="num">${(tReal-tR>0?'+':'')+nf(tReal-tR,1)}</td><td></td><td class="num">${tR?nf(tReal/tR*100)+'%':'—'}</td><td></td></tr></tbody></table></div>
+    <div class="src-note">Regado = horas registradas en Riego para el sector de la app enlazado. Δ mm = Δ horas × mm/h × eficiencia. Exceso sobre 115% y déficit bajo 85% de lo recomendado.</div>`;
+  } else comp = `<div class="small muted" style="margin-top:10px;">📊 La comparación con las horas regadas se completa a medida que pasan los días de la semana y se registran los riegos. Para ver la semana cerrada elige <b>Semana pasada</b>.</div>`;
+  return `<div id="pauta-riego" style="margin-top:16px;border-top:1px solid #e3e7e1;padding-top:14px;">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <div class="card-title" style="font-size:15px;">💧 Recomendación de riego por sector</div>
+      <div class="seg" style="flex-wrap:wrap;">${campos.map(c=>chip(c===P.campo, c, `PAUTA_VISTA.campo='${q(c)}';pautaRefrescar()`)).join('')}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+      <span class="small muted">Semana:</span><div class="seg">${chip(PAUTA_VISTA.inicio==='pasada', 'Semana pasada', "PAUTA_VISTA.inicio='pasada';pautaRefrescar()")}${chip(PAUTA_VISTA.inicio==='manana', 'Desde mañana', "PAUTA_VISTA.inicio='manana';pautaRefrescar()")}${chip(PAUTA_VISTA.inicio==='lunes', 'Próximo lunes', "PAUTA_VISTA.inicio='lunes';pautaRefrescar()")}</div>
+      <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">${hayManual&&ajusta?`<button class="tbtn" onclick="pautaQuitarAjustes()">↺ Quitar ajustes de la semana</button>`:''}${puedeEditarPauta()?`<button class="tbtn ${PAUTA_VISTA.editar?'tbtn-primary':''}" onclick="PAUTA_VISTA.editar=!PAUTA_VISTA.editar;pautaRefrescar()">⚙️ Kc, aforo y eficiencia</button>`:''}</span></div>
+    ${PAUTA_VISTA.editar && puedeEditarPauta() ? pautaEditorHTML(P.campo) : ''}
+    <div class="metric" style="margin-bottom:10px;"><div class="metric-label">${PAUTA_VISTA.inicio==='pasada'?'Semana':'A reponer'} del ${fechaCorta(ds[0])} al ${fechaCorta(ds[6])}</div>
+      <div style="font-size:15px;line-height:1.6;">${PAUTA_VISTA.inicio==='pasada'?`ET0 medida de la semana: <b style="font-size:18px;">${nf(P.et0Sem,1)} mm</b> <span class="small muted">(semana anterior a esa: ${nf(P.et0Ant,1)} mm)</span>`:`Reponer <b>${nf(P.et0Ant,1)} mm</b> de la semana anterior ${P.delta>=0?'+':'−'} <b>Δ ${nf(Math.abs(P.delta),1)} mm</b> por pronóstico = <b style="font-size:18px;">${nf(P.et0Sem,1)} mm de ET0</b>`}
+      ${P.lluviaEf>0.05?`<br>🌧️ Lluvia: ${nf(P.lluviaAnt,1)} mm la semana anterior + ${nf(P.lluviaSem,1)} mm ${PAUTA_VISTA.inicio==='pasada'?'en la semana':'pronosticados'} → aporta <b>${nf(P.lluviaEf,1)} mm</b> (lluvia ÷ ${LLUVIA_FACTOR})`:''}</div>
+      <div class="metric-sub">${esc(P.campo)}: ${nf(totH,1)} h de riego en la semana · ${nf(totM3)} m³ · sin riego el ${noTxt}</div></div>
+    ${avisos.length?`<div class="small" style="margin-bottom:8px;line-height:1.6;">${avisos.join('<br>')}</div>`:''}
+    <div class="table-wrap"><table><thead><tr><th>Sector</th><th class="num">ha</th><th class="num">Kc</th><th class="num">mm/h</th><th class="num">Efic.</th><th class="num">ETc semana (mm)</th><th class="num">Horas recomendadas</th><th class="num">Lámina a reponer (mm)</th><th class="num">Riegos</th><th class="num">Cada (días)</th><th class="num">Horas por riego</th><th class="num">Horas en la pauta</th></tr></thead>
+    <tbody>${P.equipos.map(eq=>`<tr><td colspan="12" style="background:#f6f8f4;font-weight:800;font-size:12px;">⚙️ ${esc(eq.nombre)}</td></tr>`+eq.filas.map(f=>f.inactivo?`<tr style="color:#a3aaa4;"><td>${esc(f.sector)}</td><td class="num">${nf(f.ha,2)}</td><td colspan="10" class="small">Sin Kc: no se recomienda riego.</td></tr>`:
+      `<tr><td style="font-weight:700;white-space:nowrap;">${esc(f.sector)}<div class="small muted" style="font-weight:400;">${esc(f.suelo)}</div></td><td class="num">${nf(f.ha,2)}</td><td class="num">${nf(f.kc,2)}</td><td class="num">${nf(f.mmh,2)}</td><td class="num">${nf(f.efic*100)}%</td>
+        <td class="num">${nf(f.etcBruta,1)}</td><td class="num" style="font-weight:800;">${hFmt0(f.hSem)}</td><td class="num">${nf(f.lam,1)}<div class="small muted">máx ${hFmt(f.hMax)} h</div></td><td class="num">${f.n + f.manual.filter((m,i)=>m&&f.horasDia[i]>0).length}</td><td class="num">${f.cada?nf(f.cada,1):'—'}</td>
+        <td class="num" style="font-weight:800;${f.superaLam?'color:#c0392b;':''}">${hFmt(f.h)||'—'}</td><td class="num" style="${Math.abs(f.hPlan-f.hSem)>0.25?'color:#c0392b;font-weight:800;':''}">${hFmt0(f.hPlan)}</td></tr>`).join('')).join('')}</tbody></table></div>
+    <div class="small" style="font-weight:800;margin:14px 0 4px;">🗓️ Calendario de riego (horas por día)${ajusta?' <span class="muted" style="font-weight:500;">· toca una celda para ajustar si no se puede cumplir</span>':''}</div>
+    <div class="table-wrap"><table><thead><tr><th>Sector</th>${cab}<th class="num">Total</th></tr></thead>
+    <tbody>${P.equipos.map(eq=>{ const act = eq.filas.filter(f=>!f.inactivo); if (!act.length) return '';
+      return act.map(f=>`<tr><td style="font-weight:700;white-space:nowrap;">${esc(f.sector)}</td>${ds.map((d,i)=>celda(f,i)).join('')}<td class="num" style="font-weight:800;">${hFmt0(f.hPlan)}${f.real.some(Boolean)?`<div class="small" style="color:#2e7d4f;">✔ ${hFmt(f.real.reduce((a,b)=>a+b,0))}</div>`:''}</td></tr>`).join('')
+        + `<tr style="background:#f6f8f4;"><td class="small" style="font-weight:800;">⚙️ Bomba ${esc(eq.nombre)}</td>${sumaCarga(eq.carga)}<td class="num" style="font-weight:800;">${hFmt(eq.carga.reduce((a,b)=>a+b,0))}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="small muted" style="margin-top:4px;">✏️ = horas ajustadas a mano (el resto del sector se recalcula en los otros días) · ✔ = horas regadas registradas</div>
+    ${comp}
+    <div class="src-note">ET0 anterior: estación ${esc(S.est?.nombre||'')} (7 días). Δ pronóstico: ET0 Open-Meteo de los días de la semana menos la ET0 anterior. Lluvia efectiva = lluvia ÷ ${LLUVIA_FACTOR} (semana anterior medida en la estación + pronóstico de la semana); con ${LLUVIA_CORTE} mm o más pronosticados ese día no se riega. ETc = (ET0 × Kc − lluvia efectiva) ÷ eficiencia; horas = ETc ÷ mm/h. Riegos = ETc neta ÷ lámina a reponer, hacia arriba; se reparten parejos en los días permitidos cuidando que cada bomba no pase de 24 h al día.</div>
+  </div>`;
+}
+function pautaEditorHTML(campo) {
+  const lista = pautaSectores(); const c = CAMPOS.find(x=>x.nombre===campo);
+  const app = c ? SECTORES_RIEGO.filter(s=>s.campo_id===c.id) : [];
+  const inp = (i, k, v, w) => `<input type="text" inputmode="decimal" data-i="${i}" data-k="${k}" value="${v==null?'':String(v).replace('.',',')}" style="width:${w||64}px;text-align:right;padding:4px 6px;">`;
+  const filas = lista.map((x,i)=>({x,i})).filter(o=>o.x.campo===campo);
+  return `<div id="pauta-editor" style="border:1px solid #d8ded6;border-radius:10px;padding:10px;margin-bottom:12px;background:#fbfcfa;">
+    <div class="small" style="margin-bottom:6px;">Kc vacío = sector sin riego. Eficiencia en %. El sector de la app sirve para comparar con las horas regadas.</div>
+    <div class="table-wrap"><table><thead><tr><th>Sector</th><th class="num">ha</th><th class="num">Kc</th><th class="num">Aforo (mm/h)</th><th class="num">Eficiencia (%)</th><th class="num">Lámina a reponer (mm)</th><th>Sector en la app</th></tr></thead>
+    <tbody>${filas.map(({x,i})=>`<tr><td style="font-weight:700;white-space:nowrap;">${esc(x.sector)}<div class="small muted">${esc(x.equipo)}</div></td><td class="num">${inp(i,'ha',x.ha,56)}</td><td class="num">${inp(i,'kc',x.kc)}</td><td class="num">${inp(i,'mmh',x.mmh!=null?Math.round(x.mmh*100)/100:null)}</td><td class="num">${inp(i,'efic',x.efic!=null?Math.round(x.efic*100):null,56)}</td><td class="num">${inp(i,'lam',x.lam)}</td>
+      <td>${app.length?`<select data-i="${i}" data-k="sector_id" style="padding:4px;"><option value="">${(()=>{ const a = pautaSectorApp({ ...x, sector_id: null }, lista); const s = SECTORES_RIEGO.find(y=>y.id===a); return s ? 'Auto: '+esc(s.nombre) : '— ninguno —'; })()}</option>${app.map(s=>`<option value="${s.id}" ${x.sector_id===s.id?'selected':''}>${esc(s.nombre)}</option>`).join('')}</select>`:'<span class="small muted">Campo sin sectores en la app</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap;">
+      <button class="tbtn" onclick="pautaSubirExcel()">📥 Reemplazar todo desde CONTROL_RIEGO.xlsx</button>
+      <button class="tbtn tbtn-primary" onclick="pautaGuardarParametros(this)">💾 Guardar parámetros</button></div></div>`;
+}
+async function pautaGuardarParametros(btn) {
+  const lista = pautaSectores().map(x=>({ ...x }));
+  const num = v => { const n = parseFloat(String(v).replace(/\./g,'').replace(',', '.')); return isNaN(n) ? null : n; };
+  let malos = 0;
+  document.querySelectorAll('#pauta-editor [data-k]').forEach(e=>{
+    const x = lista[+e.dataset.i]; const k = e.dataset.k; const v = e.value.trim();
+    if (k==='sector_id') { x.sector_id = v ? +v : null; return; }
+    let n = v==='' ? null : num(v.replace(/\./g, ',').replace(/,(?=.*,)/g,''));
+    if (k==='efic' && n!=null) n = n > 1.5 ? n/100 : n;
+    if (n!=null && (n<0 || (k==='efic' && n>1) || (k==='kc' && n>2))) { malos++; e.style.borderColor = '#c0392b'; return; }
+    x[k] = n;
+  });
+  if (malos) { alert('Revisa los valores en rojo (Kc hasta 2, eficiencia hasta 100%).'); return; }
+  btn.disabled = true;
+  try { await guardarPauta({ sectores: lista }); toast('✅ Parámetros guardados'); PAUTA_VISTA.editar = false; pautaRefrescar(); }
+  catch(e) { btn.disabled = false; alert('No se pudo guardar: '+(e.message||e)); }
+}
+function pautaEditarHoras(key, fecha) {
+  const S = window.ET_S; if (!S) return;
+  const P = pautaCalcular(S, PAUTA_VISTA.campo); const f = P.equipos.flatMap(e=>e.filas).find(x=>x.key===key); if (!f) return;
+  const i = P.dias.indexOf(fecha); const actual = f.horasDia[i];
+  showModal(`${esc(f.sector)} · ${DIA_CORTO[dowDe(fecha)]} ${fechaCorta(fecha)}`,
+    `<div style="line-height:1.6;">Recomendado: <b>${hFmt0(actual)} h</b>${f.manual[i]?' (ya ajustado a mano)':''}. Semana: ${hFmt0(f.hSem)} h.</div>
+     <label class="small" style="display:block;margin-top:10px;font-weight:700;">Horas que sí se pueden regar ese día</label>
+     <input id="pauta-h" type="text" inputmode="decimal" value="${f.manual[i]?String(actual).replace('.',','):''}" placeholder="Ej: 2,5 (0 = no se riega)" style="width:100%;font-size:18px;padding:10px;margin-top:4px;">
+     <div class="small muted" style="margin-top:6px;">Las horas que falten se reparten en los otros días permitidos de la semana. Déjalo vacío para volver a la recomendación.</div>`,
+    async () => {
+      const v = el('pauta-h').value.trim(); const n = v==='' ? null : parseFloat(v.replace(',', '.'));
+      if (v!=='' && (isNaN(n) || n<0 || n>24)) throw new Error('Escribe horas entre 0 y 24');
+      const manual = { ...(pautaCfg().manual||{}) }; const k = `${key}|${fecha}`;
+      if (n==null) delete manual[k]; else manual[k] = n;
+      const lim = addDays(ymd(hoyLocal()), -60); Object.keys(manual).forEach(x=>{ if (x.slice(-10) < lim) delete manual[x]; });
+      await guardarPauta({ manual }); toast('✅ Pauta ajustada'); pautaRefrescar();
+    });
+}
+async function pautaQuitarAjustes() {
+  if (!confirm('¿Quitar los ajustes manuales de esta semana en '+PAUTA_VISTA.campo+'?')) return;
+  const S = window.ET_S; const P = pautaCalcular(S, PAUTA_VISTA.campo);
+  const manual = { ...(pautaCfg().manual||{}) };
+  Object.keys(manual).forEach(k=>{ if (k.startsWith(PAUTA_VISTA.campo+'|') && P.dias.includes(k.slice(-10))) delete manual[k]; });
+  try { await guardarPauta({ manual }); toast('✅ Ajustes quitados'); pautaRefrescar(); } catch(e) { alert('No se pudo guardar: '+(e.message||e)); }
+}
+function pautaRefrescar() { const S = window.ET_S; const box = el('pauta-riego'); if (!S || !box) return; box.outerHTML = pautaHTML(S); }
+async function pautaSubirExcel() {
+  if (!confirm('Esto reemplaza los parámetros de todos los sectores por los del Excel. ¿Seguir?')) return;
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xlsx,.xls';
+  inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return;
+    try {
+      if (!window.XLSX) await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const ws = wb.Sheets['Recomendación riego'] || wb.Sheets[wb.SheetNames.find(n=>/recomend/i.test(n))];
+      if (!ws) throw new Error('No encontré la hoja "Recomendación riego"');
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+      const et0 = +rows[2]?.[1]; if (!(et0>0)) throw new Error('No encontré la ET0 del período (celda B3)');
+      const MAP = { 'ALV': 'Peñuelas', 'SJS': 'Don Miguel (SJS)' };
+      const antes = pautaSectores(); const out = []; let campo = null, equipo = null;
+      rows.forEach(r=>{ const [a,b,c,d,e,f,g,h] = r;
+        if (b==='Sectores') { campo = MAP[String(a).trim()] || String(a).trim(); equipo = null; return; }
+        if (!b || !campo || !(+c>0)) return; if (a) equipo = String(a).trim();
+        const x = { campo, equipo, sector: String(b).trim(), suelo: String(d||'').trim(), ha: +c, mmh: +e, efic: +f, kc: (g!=null && g!=='') ? Math.round(+g * +f / et0 * 1000)/1000 : null, lam: +h || null };
+        const prev = antes.find(y=>y.campo===x.campo && y.sector===x.sector); if (prev?.sector_id) x.sector_id = prev.sector_id;
+        out.push(x); });
+      if (!out.length) throw new Error('No encontré sectores');
+      await guardarPauta({ sectores: out, archivo: file.name, fecha: ymd(hoyLocal()) });
+      toast(`✅ ${out.length} sectores actualizados`); pautaRefrescar();
+    } catch(e) { alert('No se pudo leer el Excel: '+(e.message||e)); }
+  };
+  inp.click();
+}
 
 </script>
 </body>
