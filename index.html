@@ -6746,12 +6746,12 @@ riego = function() { _riegoBase(); etMontar(); };
 // ================================================================
 const PAUTA_DEF = [{"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "1 Sweet Aryana alv", "suelo": "S Aryana Parrón", "ha": 2, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "2 Crz Santina", "suelo": "Santina Parrón 1", "ha": 2, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "3 Crz Santina", "suelo": "Santina Parrón 2", "ha": 2, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "4 Merlot", "suelo": "Merlot 1", "ha": 2.9, "mmh": 2, "efic": 0.9, "kc": 0.8, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Vogt 629 10 HP", "sector": "5 Merlot", "suelo": "Merlot 2", "ha": 2.9, "mmh": 2, "efic": 0.9, "kc": 0.8, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "1 RD/G6", "suelo": "Royal Dawn y Santina 1", "ha": 1.6, "mmh": 1.6, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "2 RD/G6", "suelo": "Royal Dawn y Santina 2", "ha": 1.7, "mmh": 1.6, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "6 RD/G6", "suelo": "Royal Dawn y Santina 1", "ha": 1.6, "mmh": 2.083, "efic": 0.7, "kc": null, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "7 RD/G6", "suelo": "Royal Dawn y Santina 2", "ha": 1.7, "mmh": 2.083, "efic": 0.7, "kc": null, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "3 Lps/Colt", "suelo": "Lapins KGB 1", "ha": 1.1, "mmh": 2.5, "efic": 0.9, "kc": 0.9, "lam": 15.29}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "4 Lps/Colt", "suelo": "Lapins KGB 2", "ha": 1.1, "mmh": 2.5, "efic": 0.9, "kc": 0.9, "lam": 15.29}, {"campo": "Peñuelas", "equipo": "7,5 HP", "sector": "5 Sweet Aryana KGB", "suelo": "S Aryana KGB", "ha": 1.1, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 8.53}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "1 Cerezos", "suelo": "Santina UFO", "ha": 2.12, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 7.06}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "2 Cerezos", "suelo": "Lapins UFO 1", "ha": 2.11, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.06}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "3 Cerezos", "suelo": "Lapins UFO 2", "ha": 1.99, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.94}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "4 Perales", "suelo": "Perales 1", "ha": 1.65, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "5 Perales", "suelo": "Perales 2", "ha": 1.48, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "6 Perales", "suelo": "Perales 3", "ha": 1.92, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "Peñuelas", "equipo": "Saer IR 65-160b 15 HP", "sector": "7 Perales", "suelo": "Perales 4", "ha": 1.83, "mmh": 3.5, "efic": 0.7, "kc": 1.0, "lam": 17.46}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "1 Sweet Aryana", "suelo": "S Aryana", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 9.26}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "2 Sweet Aryana", "suelo": "S Aryana", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 9.26}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "3 Sweet Lorens", "suelo": "S Lorenz", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 8.33}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "4 Sweet Lorens", "suelo": "S Lorenz", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 8.33}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "5 Nimba", "suelo": "Nimba", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 7.41}, {"campo": "La Tuna", "equipo": "10 HP", "sector": "6 Nimba", "suelo": "Nimba", "ha": 1.5, "mmh": 2.286, "efic": 0.9, "kc": 1.0, "lam": 7.41}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "1 Chardonnay", "suelo": "Chardonnay 1", "ha": 1.8, "mmh": 2.727, "efic": 0.9, "kc": 0.8, "lam": 9.21}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "2 Chardonnay", "suelo": "Chardonnay 2", "ha": 1.8, "mmh": 2.727, "efic": 0.9, "kc": 0.8, "lam": 9.21}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "3 Ciruelos", "suelo": "Ciruelos Ed 1", "ha": 2, "mmh": 3.429, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "4 Ciruelos", "suelo": "Ciruelos Ed 2", "ha": 2, "mmh": 3.429, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "5 Ciruelos", "suelo": "Ciruelos Ben 1", "ha": 2, "mmh": 4, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "6 Ciruelos", "suelo": "Ciruelos Ben 2", "ha": 2, "mmh": 4, "efic": 0.7, "kc": 1.0, "lam": 14.26}, {"campo": "La Tuna", "equipo": "SAER IR 50-160 na 12,5 HP", "sector": "7 Santina", "suelo": "Santina", "ha": 2.8, "mmh": 2, "efic": 0.9, "kc": 1.0, "lam": 7.94}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "3 Cerezos Regina/Skeena", "suelo": "Cerezos 1", "ha": 3.765, "mmh": 1.917, "efic": 0.9, "kc": 0.9, "lam": 5.95}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "4 Cerezos Regina/Skeena", "suelo": "Cerezos 2", "ha": 3.765, "mmh": 1.917, "efic": 0.9, "kc": 0.9, "lam": 5.95}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "1 Rainier", "suelo": "Reinier - Lapins 1", "ha": 4.22, "mmh": 1.538, "efic": 0.9, "kc": 0.9, "lam": 5.56}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "2 Rainier", "suelo": "Reinier - Lapins 2", "ha": 4.45, "mmh": 1.333, "efic": 0.9, "kc": 0.9, "lam": 4.63}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "5 Cerezos Kordia", "suelo": "Cerezo 3 - Kordia", "ha": 3.78, "mmh": 2.3, "efic": 0.9, "kc": 0.8, "lam": 7.14}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "6 Tintorera", "suelo": "Tintorera 6", "ha": 2.54, "mmh": 1.905, "efic": 0.7, "kc": 0.8, "lam": 13.97}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "7 Tintorera", "suelo": "Tintorera 7", "ha": 2.6, "mmh": 2.73, "efic": 0.7, "kc": 0.8, "lam": 13.97}, {"campo": "Don Miguel (SJS)", "equipo": "VOGT N-629 12,5 HP MB", "sector": "8 Crimson", "suelo": "Crimson", "ha": 2.46, "mmh": 2.73, "efic": 0.7, "kc": 0.75, "lam": 11.64}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "1 PL", "suelo": "Pink Lady 1", "ha": 2.02, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "2 PL", "suelo": "Pink Lady 2", "ha": 1.92, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "3 PL", "suelo": "Pink Lady 3", "ha": 1.94, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "4 PL", "suelo": "Pink Lady 4", "ha": 1.9, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "5 GP", "suelo": "Gala 5", "ha": 2, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "6 GP", "suelo": "Gala 6", "ha": 2.07, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "7 GS", "suelo": "Pink Lady y Granny 7", "ha": 2.06, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "8 GS", "suelo": "Pink Lady y Granny 8", "ha": 2.08, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "9 FJ", "suelo": "Fuji 9", "ha": 2.07, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "10 FJ", "suelo": "Fuji 10", "ha": 1.97, "mmh": 4.167, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "11 GP", "suelo": "Gala y Granny N-S", "ha": 2.46, "mmh": 3.875, "efic": 0.7, "kc": 1.0, "lam": 18.34}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "12 GP", "suelo": "Gala y Granny BP", "ha": 2.46, "mmh": 3.875, "efic": 0.7, "kc": 1.0, "lam": 18.34}, {"campo": "Don Miguel (SJS)", "equipo": "20 HP", "sector": "13 Fuji", "suelo": "Fuji Tranque", "ha": 2, "mmh": 3.875, "efic": 0.7, "kc": 1.0, "lam": 18.39}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "1 Crz Viejos", "suelo": "MANZANOS ALTA DENSIDAD", "ha": 2.9, "mmh": 3.429, "efic": 0.9, "kc": 0.4, "lam": 13.1}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "2 Crz Viejos y PL", "suelo": "MANZANOS ALTA DENSIDAD", "ha": 2.87, "mmh": 3.243, "efic": 0.9, "kc": 0.4, "lam": 13.1}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "3 Lapins", "suelo": "Lapins Miguel", "ha": 3.22, "mmh": 3, "efic": 0.9, "kc": 0.9, "lam": 15.29}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "4 Santina", "suelo": "Santina Miguel", "ha": 3.22, "mmh": 3, "efic": 0.9, "kc": 1.0, "lam": 15.29}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "5 Gala P y Lapins", "suelo": "Lapins Atravesadas", "ha": 3.2, "mmh": 3.243, "efic": 0.9, "kc": 0.9, "lam": 10.75}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "6 Santina", "suelo": "Santina Maxma 14", "ha": 3.14, "mmh": 3, "efic": 0.9, "kc": 1.0, "lam": 11.79}, {"campo": "El Carmen", "equipo": "25 HP", "sector": "7 Scarlet", "suelo": "Scarlett oficina", "ha": 2.92, "mmh": 3, "efic": 0.9, "kc": 1.0, "lam": 11.94}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "1 Lapins", "suelo": "Lapins 1", "ha": 1.51, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "2 Lapins", "suelo": "Lapins 2", "ha": 1.49, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "3 Skenna", "suelo": "Skeena 3", "ha": 2, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.73}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "4 Skenna", "suelo": "Skeena 4", "ha": 2, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.73}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "5 Lapins", "suelo": "Lapins 5", "ha": 1.93, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 8.19}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "6 Lapins", "suelo": "Lapins 6", "ha": 1.93, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 8.19}, {"campo": "Miraflores", "equipo": "Mega bloc 50-160 rodete 174 mm 12,5 HP 3” x 2” 2900 rpm", "sector": "7 Regina", "suelo": "Regina 7", "ha": 2.08, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.94}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "1 Regina", "suelo": "1 Regina", "ha": 2.15, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 7.94}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "2 Regina", "suelo": "2 Regina", "ha": 2.03, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "3 Regina", "suelo": "3 Regina", "ha": 2.04, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 9.21}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "4 S Aryana", "suelo": "4 S Aryana KGB", "ha": 2.15, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 7.17}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "5 Santina", "suelo": "5 Santina Maxma 14", "ha": 2.03, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 8.19}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "6 Reinier", "suelo": "6 R Rainier", "ha": 2.06, "mmh": 2.75, "efic": 0.9, "kc": 0.9, "lam": 8.19}, {"campo": "Miraflores", "equipo": "KSB motor Brasil 55-160 rodete 174 mm 15 HP 5” x 2” 2900 rpm", "sector": "7 Santina", "suelo": "7 Santina Maxma 60", "ha": 2.8, "mmh": 2.75, "efic": 0.9, "kc": 1.0, "lam": 8.19}];
 const LLUVIA_CORTE = 5, LLUVIA_FACTOR = 3;
-let PAUTA_VISTA = { campo: null, inicio: 'manana', editar: false };
+let PAUTA_VISTA = { campo: null, inicio: 'esta', editar: false };
 function pautaAdmin() { return ALL_USERS.filter(u=>u.rol==='Administrador').sort((x,y)=>(Array.isArray(y.thresholds?.pauta_riego?.sectores)?1:0)-(Array.isArray(x.thresholds?.pauta_riego?.sectores)?1:0) || x.id-y.id)[0] || null; }
 function pautaCfg() { return pautaAdmin()?.thresholds?.pauta_riego || {}; }
 function pautaSectores() { const c = pautaCfg(); return Array.isArray(c.sectores) ? c.sectores : PAUTA_DEF; }
 const puedeEditarPauta = () => esAdmin();
-const puedeAjustarHoras = () => esAdmin() || miRol()==='Encargado de Riego';
+const puedeAjustarHoras = () => esAdmin();
 async function guardarPauta(parcial) {
   const a = pautaAdmin(); if (!a) throw new Error('No hay Administrador');
   const t = a.thresholds || {}; const nuevo = { ...t, pauta_riego: { ...(t.pauta_riego||{}), ...parcial } };
@@ -6773,10 +6773,26 @@ function pautaSectorApp(x, lista) {
   const k = mismos.indexOf(x); return cands[k]?.id ?? null;
 }
 function pautaPeriodo() {
-  const hoy = ymd(hoyLocal());
-  if (PAUTA_VISTA.inicio==='pasada') return addDays(hoy, -7);
-  if (PAUTA_VISTA.inicio==='lunes') return addDays(hoy, (8 - dowDe(hoy)) % 7 || 7);
-  return addDays(hoy, 1);
+  const hoy = ymd(hoyLocal()); const lun = addDays(hoy, -((dowDe(hoy)+6)%7));
+  if (PAUTA_VISTA.inicio==='pasada') return addDays(lun, -7);
+  if (PAUTA_VISTA.inicio==='proxima') return addDays(lun, 7);
+  return lun;
+}
+// reparte R horas en n riegos dentro de los días libres, parejo, cuidando la bomba y el intervalo con el último riego
+function pautaRepartir(f, R, libres, carga, ultimo, gapIdeal) {
+  const L = libres.length; const out = {};
+  const nNec = R > 0.05 ? Math.max(1, Math.ceil(R * f.mmh * f.efic / (f.lam || 1e9) - 1e-9)) : 0;
+  const n = Math.min(nNec, L); const res = { n, superaLam: nNec > L && L > 0, deficit: (R > 0.05 && !L) ? R : 0, h: n ? R / n : 0, dias: [] };
+  if (!n) return res;
+  let mejor = null;
+  for (let off = 0; off < L; off++) {
+    const idx = [...new Set(Array.from({length:n}, (_,i)=>(off + Math.floor(i*L/n)) % L))].map(k=>libres[k]).sort((a,b)=>a-b);
+    const c = carga.slice(); idx.forEach(i=>c[i]+=res.h);
+    let score = Math.max(...c)*1000 + c.reduce((a,b)=>a+b*b,0);
+    if (ultimo!=null && gapIdeal) { const g = idx[0] - ultimo; if (g < gapIdeal) score += 4000*Math.pow(gapIdeal - g, 2); }
+    if (!mejor || score < mejor.score) mejor = { idx, score };
+  }
+  res.dias = mejor.idx; return res;
 }
 function pautaCalcular(S, campo) {
   const hoy = ymd(hoyLocal()); const ini = pautaPeriodo();
@@ -6792,41 +6808,60 @@ function pautaCalcular(S, campo) {
   const no = pautaDiasNo(campo);
   const diaLluvia = dias.map((f,i)=> f>=hoy && llDia[i] >= LLUVIA_CORTE);
   const permit = dias.map((f,i)=> (no.includes(dowDe(f)) || diaLluvia[i]) ? -1 : i).filter(i=>i>=0);
+  // días ya cumplidos: la semana en curso se ajusta con lo realmente regado
+  const enCurso = ini <= hoy && addDays(ini, 6) >= hoy;
+  const cumplido = dias.map((d,i)=> d < hoy);
   const lista = pautaSectores(); const manual = pautaCfg().manual || {};
   const secs = lista.filter(x=>x.campo===campo);
   const equipos = []; const porEq = {};
-  secs.forEach(x=>{ if (!porEq[x.equipo]) { porEq[x.equipo] = { nombre: x.equipo, filas: [], carga: dias.map(()=>0) }; equipos.push(porEq[x.equipo]); } });
+  secs.forEach(x=>{ if (!porEq[x.equipo]) { porEq[x.equipo] = { nombre: x.equipo, filas: [], carga: dias.map(()=>0), carga0: dias.map(()=>0) }; equipos.push(porEq[x.equipo]); } });
   const filas = secs.map(x=>{
-    const f = { ...x, key: `${x.campo}|${x.sector}`, horasDia: dias.map(()=>0), manual: dias.map(()=>false), real: dias.map(()=>0) };
+    const f = { ...x, key: `${x.campo}|${x.sector}`, horasDia: dias.map(()=>0), plan0: dias.map(()=>0), manual: dias.map(()=>false), real: dias.map(()=>0), fijoReal: dias.map(()=>false), asumido: dias.map(()=>false) };
     f.appId = pautaSectorApp(x, lista);
     if (f.appId) RIEGOS.forEach(r=>{ const i = dias.indexOf(r.fecha); if (i>=0 && r.sector_id===f.appId) f.real[i] += +r.horas || 0; });
     if (x.kc==null || x.kc==='' || !x.mmh || !x.efic) { f.inactivo = true; return f; }
     f.etcNeta = Math.max(0, et0Sem * x.kc - lluviaEf); f.etcBruta = f.etcNeta / x.efic; f.hSem = f.etcBruta / x.mmh;
     f.hMax = x.lam ? x.lam / x.efic / x.mmh : null; f.m3 = f.etcBruta * 10 * x.ha;
-    dias.forEach((d,i)=>{ const k = `${f.key}|${d}`; if (manual[k]!=null) { f.horasDia[i] = +manual[k]; f.manual[i] = true; porEq[x.equipo].carga[i] += +manual[k]; } });
+    dias.forEach((d,i)=>{ const k = `${f.key}|${d}`; if (manual[k]!=null) { f.plan0[i] = +manual[k]; f.manual[i] = true; porEq[x.equipo].carga0[i] += +manual[k]; } });
     return f;
   });
+  // 1) pauta recomendada (la que no cambia): ET0, Kc, lluvia y lámina
   filas.forEach(f=>{
     const eq = porEq[f.equipo]; eq.filas.push(f); if (f.inactivo) return;
-    const fijo = f.horasDia.reduce((a,b)=>a+b,0); const R = Math.max(0, f.hSem - fijo);
-    const libres = permit.filter(i=>!f.manual[i]); const L = libres.length;
-    const nNec = R > 0.01 ? Math.max(1, Math.ceil(R * f.mmh * f.efic / (f.lam || 1e9) - 1e-9)) : 0;
-    f.n = Math.min(nNec, L); f.superaLam = nNec > L && L > 0; f.deficit = (R > 0.01 && !L) ? R : 0;
-    f.h = f.n ? R / f.n : 0; f.cada = f.n + f.manual.filter((m,i)=>m && f.horasDia[i]>0).length; f.cada = f.cada ? 7 / f.cada : null;
-    if (f.n) {
-      let mejor = null;
-      for (let off = 0; off < L; off++) {
-        const idx = [...new Set(Array.from({length:f.n}, (_,i)=>(off + Math.floor(i*L/f.n)) % L))].map(k=>libres[k]);
-        const c = eq.carga.slice(); idx.forEach(i=>c[i]+=f.h);
-        const score = Math.max(...c)*1000 + c.reduce((a,b)=>a+b*b,0);
-        if (!mejor || score < mejor.score) mejor = { idx, score };
-      }
-      mejor.idx.forEach(i=>{ f.horasDia[i] = f.h; eq.carga[i] += f.h; });
-    }
-    f.hPlan = f.horasDia.reduce((a,b)=>a+b,0);
+    const fijo = f.plan0.reduce((a,b)=>a+b,0);
+    const r = pautaRepartir(f, Math.max(0, f.hSem - fijo), permit.filter(i=>!f.manual[i]), eq.carga0, null, 0);
+    r.dias.forEach(i=>{ f.plan0[i] = r.h; eq.carga0[i] += r.h; });
+    f.n0 = r.dias.length + f.manual.filter((m,i)=>m && f.plan0[i]>0).length; f.h0 = r.h; f.superaLam = r.superaLam; f.deficit0 = r.deficit;
+    f.cada = f.n0 ? 7 / f.n0 : null;
   });
-  return { dias, no, et0Ant, et0Sem, delta, faltan, lluviaAnt, lluviaSem, lluviaEf, llDia, diaLluvia, equipos, campo, hoy, refIni, refFin };
+  // 2) estimación en curso: lo regado queda fijo y lo que falta se reparte en los días que quedan
+  filas.forEach(f=>{
+    const eq = porEq[f.equipo]; if (f.inactivo) return;
+    if (!enCurso) { f.horasDia = f.plan0.slice(); f.horasDia.forEach((h,i)=>eq.carga[i]+=h); f.n = f.n0; f.h = f.h0; f.deficit = f.deficit0; return; }
+    const libres = [];
+    dias.forEach((d,i)=>{
+      if (cumplido[i] && !(f.real[i] > 0) && f.plan0[i] > 0) { f.horasDia[i] = f.plan0[i]; f.fijoReal[i] = true; f.asumido[i] = true; eq.carga[i] += f.plan0[i]; }
+      else if (cumplido[i] || f.real[i] > 0) { f.horasDia[i] = f.real[i]; f.fijoReal[i] = true; eq.carga[i] += f.real[i]; }
+      else if (f.manual[i]) { f.horasDia[i] = f.plan0[i]; eq.carga[i] += f.plan0[i]; }
+      else if (permit.includes(i)) libres.push(i);
+    });
+    const hecho = f.horasDia.reduce((a,b)=>a+b,0); const R = Math.max(0, f.hSem - hecho);
+    const reg = dias.map((d,i)=>i).filter(i=>f.real[i]>0); const ultimo = reg.length ? reg[reg.length-1] : null;
+    // si quedan días de la pauta original, se mantienen y solo cambian las horas (lo que faltó o sobró se suma o resta ahí)
+    const quedan = libres.filter(i=>f.plan0[i] > 0);
+    let r;
+    if (quedan.length && R * f.mmh * f.efic / quedan.length <= (f.lam || 1e9) * 1.0001) r = { dias: quedan, h: R / quedan.length, deficit: 0, superaLam: false };
+    else r = pautaRepartir(f, R, libres, eq.carga, ultimo, f.cada ? Math.max(1, Math.round(f.cada)) : 0);
+    if (R <= 0.05) r = { dias: [], h: 0, deficit: 0, superaLam: false };
+    r.dias.forEach(i=>{ f.horasDia[i] = r.h; eq.carga[i] += r.h; });
+    f.n = r.dias.length; f.h = r.h; f.deficit = r.deficit; if (r.superaLam) f.superaLam = true;
+    f.regado = hecho; f.pendiente = R;
+  });
+  filas.forEach(f=>{ if (f.inactivo) return; f.hPlan = f.horasDia.reduce((a,b)=>a+b,0); f.hPlan0 = f.plan0.reduce((a,b)=>a+b,0);
+    const prox = dias.findIndex((d,i)=>!f.fijoReal[i] && f.horasDia[i]>0 && d>=hoy); f.proximo = prox>=0 ? { fecha: dias[prox], h: f.horasDia[prox] } : null; });
+  return { dias, no, et0Ant, et0Sem, delta, faltan, lluviaAnt, lluviaSem, lluviaEf, llDia, diaLluvia, equipos, campo, hoy, refIni, refFin, enCurso, cumplido };
 }
+
 const hFmt = h => h ? nf(Math.round(h*4)/4, 2).replace(/,00$/,'').replace(/(,\d)0$/,'$1') : '';
 const hFmt0 = h => hFmt(h) || '0';
 function pautaHTML(S) {
@@ -6844,7 +6879,7 @@ function pautaHTML(S) {
   P.equipos.forEach(eq=>{ const mx = Math.max(...eq.carga); if (mx > 24) avisos.push(`⚠️ Bomba ${esc(eq.nombre)}: un día suma ${hFmt(mx)} h, más de 24 h.`); });
   const sup = activas.filter(f=>f.superaLam); if (sup.length) avisos.push(`⚠️ ${sup.map(f=>esc(f.sector)).join(', ')}: no alcanzan los días disponibles; cada riego pasa la lámina a reponer.`);
   const def = activas.filter(f=>f.deficit); if (def.length) avisos.push(`⚠️ Sin días libres para completar: ${def.map(f=>`${esc(f.sector)} (faltan ${hFmt(f.deficit)} h)`).join(', ')}.`);
-  const exc = activas.filter(f=>f.hPlan > f.hSem + 0.25); if (exc.length) avisos.push(`ℹ️ Con los ajustes manuales se riega más de lo recomendado en: ${exc.map(f=>`${esc(f.sector)} (+${hFmt(f.hPlan-f.hSem)} h)`).join(', ')}.`);
+  const exc = activas.filter(f=>f.hPlan > f.hSem + 0.25); if (exc.length) avisos.push(`ℹ️ Se riega más de lo recomendado en: ${exc.map(f=>`${esc(f.sector)} (+${hFmt(f.hPlan-f.hSem)} h)`).join(', ')}.`);
   if (P.diaLluvia.some(Boolean)) avisos.push(`🌧️ Lluvia de ${LLUVIA_CORTE} mm o más pronosticada el ${P.dias.filter((d,i)=>P.diaLluvia[i]).map(d=>`${DIA_CORTO[dowDe(d)]} ${fechaCorta(d)}`).join(', ')}: ese día no se riega y la pauta se corre.`);
   if (P.faltan) avisos.push(`ℹ️ ${P.faltan} día(s) sin ET0: se usó el promedio de la semana anterior.`);
   const ds = P.dias;
@@ -6852,53 +6887,60 @@ function pautaHTML(S) {
   const cab = ds.map((f,i)=>`<th class="num" style="${gris(i)?'background:#eceeea;color:#9aa39c;':''}">${DIA_CORTO[dowDe(f)]}<br><span style="font-weight:500">${fechaCorta(f)}</span>${P.llDia[i]>=0.5?`<br><span style="color:#2a78d6;font-weight:700;">🌧️ ${nf(P.llDia[i],1)}</span>`:''}</th>`).join('');
   const ajusta = puedeAjustarHoras();
   const celda = (f, i) => {
-    const no = P.no.includes(dowDe(ds[i])); const h = f.horasDia[i]; const man = f.manual[i];
-    const clic = ajusta && !no ? ` onclick="pautaEditarHoras('${q(f.key)}','${ds[i]}')" title="Cambiar horas" ` : '';
-    const st = `${gris(i)&&!h?'background:#f3f4f1;color:#b5bcb6;':''}${clic?'cursor:pointer;':''}${man?'color:#2a78d6;font-weight:800;text-decoration:underline dotted;':''}`;
+    const no = P.no.includes(dowDe(ds[i])); const h = f.horasDia[i]; const man = f.manual[i] && !f.fijoReal[i]; const h0 = f.plan0[i];
+    const clic = ajusta && !no && !f.fijoReal[i] ? ` onclick="pautaEditarHoras('${q(f.key)}','${ds[i]}')" title="Cambiar horas" ` : '';
+    const st = `${gris(i)&&!h&&!h0?'background:#f3f4f1;color:#b5bcb6;':''}${clic?'cursor:pointer;':''}${man?'color:#2a78d6;font-weight:800;text-decoration:underline dotted;':''}`;
+    const antes = (v, txt) => `<div class="small" style="color:#9aa39c;">${txt} ${hFmt0(v)}</div>`;
+    if (f.asumido[i]) return `<td class="num" style="${st}"><span style="color:#7a8794;font-weight:700;">≈ ${hFmt0(h0)}</span><div class="small" style="color:#9aa39c;">sin registro</div></td>`;
+    if (f.fijoReal[i]) {
+      const col = Math.abs(f.real[i]-h0) <= 0.25 ? '#2e7d4f' : (f.real[i] < h0 ? '#c0392b' : '#2a78d6');
+      return `<td class="num" style="${st}">${f.real[i]||h0?`<span style="color:${col};font-weight:800;">✔ ${hFmt0(f.real[i])}</span>${Math.abs(f.real[i]-h0)>0.05?antes(h0,'est.'):''}`:(no?'—':'')}</td>`;
+    }
     const real = f.real[i] ? `<div class="small" style="color:#4b6b55;font-weight:700;">✔ ${hFmt(f.real[i])}</div>` : '';
-    return `<td class="num" style="${st}"${clic}>${man?hFmt0(h)+' ✏️':(no&&!h?'—':(h?hFmt(h):(P.diaLluvia[i]?'🌧️':'')))}${real}</td>`;
+    const cambio = P.enCurso && Math.abs(h-h0) > 0.05 ? antes(h0,'antes') : '';
+    return `<td class="num" style="${st}"${clic}>${man?hFmt0(h)+' ✏️':(no&&!h?'—':(h?`<b>${hFmt(h)}</b>`:(P.diaLluvia[i]?'🌧️':'')))}${cambio}${real}</td>`;
   };
   const sumaCarga = arr => arr.map((h,i)=>`<td class="num" style="font-weight:800;${gris(i)&&!h?'background:#f3f4f1;color:#b5bcb6;':''}${h>24?'color:#c0392b;':''}">${P.no.includes(dowDe(ds[i]))&&!h?'—':hFmt(h)}</td>`).join('');
   const hayManual = activas.some(f=>f.manual.some(Boolean));
   // comparación recomendado vs regado (días ya cumplidos del período)
-  const hechos = ds.map((d,i)=>d < P.hoy ? i : -1).filter(i=>i>=0);
+  const hechos = ds.map((d,i)=>(d < P.hoy || (d===P.hoy && activas.some(f=>f.real[i]>0))) ? i : -1).filter(i=>i>=0);
   let comp = '';
   if (hechos.length) {
-    const filasC = activas.map(f=>{ const rec = hechos.reduce((a,i)=>a+f.horasDia[i],0), real = hechos.reduce((a,i)=>a+f.real[i],0); const d = real - rec; return { f, rec, real, d, mm: d*f.mmh*f.efic, pct: rec ? real/rec : null }; });
+    const filasC = activas.map(f=>{ const rec = hechos.reduce((a,i)=>a+f.plan0[i],0); const sinReg = hechos.filter(i=>ds[i] < P.hoy && !(f.real[i] > 0) && f.plan0[i] > 0); const real = hechos.reduce((a,i)=>a+(sinReg.includes(i) ? f.plan0[i] : f.real[i]),0); const d = real - rec; return { f, sinReg: sinReg.length, rec, real, d, mm: d*f.mmh*f.efic, pct: rec ? real/rec : null }; });
     const tR = filasC.reduce((a,x)=>a+x.rec,0), tReal = filasC.reduce((a,x)=>a+x.real,0);
     comp = `<div class="small" style="font-weight:800;margin:14px 0 4px;">📊 Recomendado vs regado (${fechaCorta(ds[hechos[0]])} al ${fechaCorta(ds[hechos[hechos.length-1]])})</div>
     <div class="table-wrap"><table><thead><tr><th>Sector</th><th class="num">Recomendado (h)</th><th class="num">Regado (h)</th><th class="num">Δ horas</th><th class="num">Δ mm</th><th class="num">% cumplido</th><th>Estado</th></tr></thead>
     <tbody>${filasC.map(x=>{ const st = !x.f.appId ? ['Sin sector en la app','#9aa39c'] : x.pct==null ? (x.real?['Riego sin recomendación','#2a78d6']:['—','#9aa39c']) : x.pct > 1.15 ? ['Exceso','#2a78d6'] : x.pct < 0.85 ? ['Déficit','#c0392b'] : ['OK','#2e7d4f'];
-      return `<tr><td style="font-weight:700;white-space:nowrap;">${esc(x.f.sector)}</td><td class="num">${hFmt0(x.rec)}</td><td class="num">${x.f.appId?hFmt0(x.real):'—'}</td><td class="num" style="font-weight:800;color:${st[1]};">${x.f.appId?(x.d>0?'+':'')+nf(x.d,1):'—'}</td><td class="num">${x.f.appId?(x.mm>0?'+':'')+nf(x.mm,1):'—'}</td><td class="num">${x.pct!=null&&x.f.appId?nf(x.pct*100)+'%':'—'}</td><td style="color:${st[1]};font-weight:700;">${st[0]}</td></tr>`; }).join('')}
+      return `<tr><td style="font-weight:700;white-space:nowrap;">${esc(x.f.sector)}</td><td class="num">${hFmt0(x.rec)}</td><td class="num">${x.f.appId?hFmt0(x.real):'—'}</td><td class="num" style="font-weight:800;color:${st[1]};">${x.f.appId?(x.d>0?'+':'')+nf(x.d,1):'—'}</td><td class="num">${x.f.appId?(x.mm>0?'+':'')+nf(x.mm,1):'—'}</td><td class="num">${x.pct!=null&&x.f.appId?nf(x.pct*100)+'%':'—'}</td><td style="color:${st[1]};font-weight:700;">${st[0]}${x.sinReg?`<div class="small muted" style="font-weight:500;">${x.sinReg} riego(s) sin registro, se asume lo estimado</div>`:''}</td></tr>`; }).join('')}
       <tr style="background:#f6f8f4;font-weight:800;"><td>Total</td><td class="num">${hFmt0(tR)}</td><td class="num">${hFmt0(tReal)}</td><td class="num">${(tReal-tR>0?'+':'')+nf(tReal-tR,1)}</td><td></td><td class="num">${tR?nf(tReal/tR*100)+'%':'—'}</td><td></td></tr></tbody></table></div>
-    <div class="src-note">Regado = horas registradas en Riego para el sector de la app enlazado. Δ mm = Δ horas × mm/h × eficiencia. Exceso sobre 115% y déficit bajo 85% de lo recomendado.</div>`;
+    <div class="src-note">Regado = horas registradas en Riego para el sector de la app enlazado; si un riego estimado no se registró, se asume que se regó lo estimado. Δ mm = Δ horas × mm/h × eficiencia. Exceso sobre 115% y déficit bajo 85% de lo recomendado.</div>`;
   } else comp = `<div class="small muted" style="margin-top:10px;">📊 La comparación con las horas regadas se completa a medida que pasan los días de la semana y se registran los riegos. Para ver la semana cerrada elige <b>Semana pasada</b>.</div>`;
   return `<div id="pauta-riego" style="margin-top:16px;border-top:1px solid #e3e7e1;padding-top:14px;">
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;">
       <div class="card-title" style="font-size:15px;">💧 Recomendación de riego por sector</div>
       <div class="seg" style="flex-wrap:wrap;">${campos.map(c=>chip(c===P.campo, c, `PAUTA_VISTA.campo='${q(c)}';pautaRefrescar()`)).join('')}</div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-      <span class="small muted">Semana:</span><div class="seg">${chip(PAUTA_VISTA.inicio==='pasada', 'Semana pasada', "PAUTA_VISTA.inicio='pasada';pautaRefrescar()")}${chip(PAUTA_VISTA.inicio==='manana', 'Desde mañana', "PAUTA_VISTA.inicio='manana';pautaRefrescar()")}${chip(PAUTA_VISTA.inicio==='lunes', 'Próximo lunes', "PAUTA_VISTA.inicio='lunes';pautaRefrescar()")}</div>
+      <span class="small muted">Semana:</span><div class="seg">${chip(PAUTA_VISTA.inicio==='pasada', 'Semana pasada', "PAUTA_VISTA.inicio='pasada';pautaRefrescar()")}${chip(PAUTA_VISTA.inicio==='esta', 'Esta semana', "PAUTA_VISTA.inicio='esta';pautaRefrescar()")}${chip(PAUTA_VISTA.inicio==='proxima', 'Próxima semana', "PAUTA_VISTA.inicio='proxima';pautaRefrescar()")}</div>
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">${hayManual&&ajusta?`<button class="tbtn" onclick="pautaQuitarAjustes()">↺ Quitar ajustes de la semana</button>`:''}${puedeEditarPauta()?`<button class="tbtn ${PAUTA_VISTA.editar?'tbtn-primary':''}" onclick="PAUTA_VISTA.editar=!PAUTA_VISTA.editar;pautaRefrescar()">⚙️ Kc, aforo y eficiencia</button>`:''}</span></div>
     ${PAUTA_VISTA.editar && puedeEditarPauta() ? pautaEditorHTML(P.campo) : ''}
     <div class="metric" style="margin-bottom:10px;"><div class="metric-label">${PAUTA_VISTA.inicio==='pasada'?'Semana':'A reponer'} del ${fechaCorta(ds[0])} al ${fechaCorta(ds[6])}</div>
-      <div style="font-size:15px;line-height:1.6;">${PAUTA_VISTA.inicio==='pasada'?`ET0 medida de la semana: <b style="font-size:18px;">${nf(P.et0Sem,1)} mm</b> <span class="small muted">(semana anterior a esa: ${nf(P.et0Ant,1)} mm)</span>`:`Reponer <b>${nf(P.et0Ant,1)} mm</b> de la semana anterior ${P.delta>=0?'+':'−'} <b>Δ ${nf(Math.abs(P.delta),1)} mm</b> por pronóstico = <b style="font-size:18px;">${nf(P.et0Sem,1)} mm de ET0</b>`}
-      ${P.lluviaEf>0.05?`<br>🌧️ Lluvia: ${nf(P.lluviaAnt,1)} mm la semana anterior + ${nf(P.lluviaSem,1)} mm ${PAUTA_VISTA.inicio==='pasada'?'en la semana':'pronosticados'} → aporta <b>${nf(P.lluviaEf,1)} mm</b> (lluvia ÷ ${LLUVIA_FACTOR})`:''}</div>
+      <div style="font-size:15px;line-height:1.6;">${PAUTA_VISTA.inicio==='pasada'?`ET0 medida de la semana: <b style="font-size:18px;">${nf(P.et0Sem,1)} mm</b> <span class="small muted">(semana anterior a esa: ${nf(P.et0Ant,1)} mm)</span>`:`Reponer <b>${nf(P.et0Ant,1)} mm</b> de la semana anterior ${P.delta>=0?'+':'−'} <b>Δ ${nf(Math.abs(P.delta),1)} mm</b> por ${P.enCurso?'lo medido y el pronóstico de la semana':'pronóstico'} = <b style="font-size:18px;">${nf(P.et0Sem,1)} mm de ET0</b>`}
+      ${P.lluviaEf>0.05?`<br>🌧️ Lluvia: ${nf(P.lluviaAnt,1)} mm la semana anterior + ${nf(P.lluviaSem,1)} mm ${PAUTA_VISTA.inicio==='pasada'?'en la semana':(P.enCurso?'en la semana (medida + pronóstico)':'pronosticados')} → aporta <b>${nf(P.lluviaEf,1)} mm</b> (lluvia ÷ ${LLUVIA_FACTOR})`:''}</div>
       <div class="metric-sub">${esc(P.campo)}: ${nf(totH,1)} h de riego en la semana · ${nf(totM3)} m³ · sin riego el ${noTxt}</div></div>
     ${avisos.length?`<div class="small" style="margin-bottom:8px;line-height:1.6;">${avisos.join('<br>')}</div>`:''}
-    <div class="table-wrap"><table><thead><tr><th>Sector</th><th class="num">ha</th><th class="num">Kc</th><th class="num">mm/h</th><th class="num">Efic.</th><th class="num">ETc semana (mm)</th><th class="num">Horas recomendadas</th><th class="num">Lámina a reponer (mm)</th><th class="num">Riegos</th><th class="num">Cada (días)</th><th class="num">Horas por riego</th><th class="num">Horas en la pauta</th></tr></thead>
-    <tbody>${P.equipos.map(eq=>`<tr><td colspan="12" style="background:#f6f8f4;font-weight:800;font-size:12px;">⚙️ ${esc(eq.nombre)}</td></tr>`+eq.filas.map(f=>f.inactivo?`<tr style="color:#a3aaa4;"><td>${esc(f.sector)}</td><td class="num">${nf(f.ha,2)}</td><td colspan="10" class="small">Sin Kc: no se recomienda riego.</td></tr>`:
+    <div class="table-wrap"><table><thead><tr><th>Sector</th><th class="num">ha</th><th class="num">Kc</th><th class="num">mm/h</th><th class="num">Efic.</th><th class="num">ETc semana (mm)</th><th class="num">Horas recomendadas</th><th class="num">Lámina a reponer (mm)</th><th class="num">Riegos</th><th class="num">Cada (días)</th><th class="num">Horas por riego</th>${P.enCurso?'<th class="num">Regado</th><th class="num">Falta</th><th>Próximo riego</th>':''}</tr></thead>
+    <tbody>${P.equipos.map(eq=>`<tr><td colspan="${P.enCurso?14:11}" style="background:#f6f8f4;font-weight:800;font-size:12px;">⚙️ ${esc(eq.nombre)}</td></tr>`+eq.filas.map(f=>f.inactivo?`<tr style="color:#a3aaa4;"><td>${esc(f.sector)}</td><td class="num">${nf(f.ha,2)}</td><td colspan="${P.enCurso?12:9}" class="small">Sin Kc: no se recomienda riego.</td></tr>`:
       `<tr><td style="font-weight:700;white-space:nowrap;">${esc(f.sector)}<div class="small muted" style="font-weight:400;">${esc(f.suelo)}</div></td><td class="num">${nf(f.ha,2)}</td><td class="num">${nf(f.kc,2)}</td><td class="num">${nf(f.mmh,2)}</td><td class="num">${nf(f.efic*100)}%</td>
-        <td class="num">${nf(f.etcBruta,1)}</td><td class="num" style="font-weight:800;">${hFmt0(f.hSem)}</td><td class="num">${nf(f.lam,1)}<div class="small muted">máx ${hFmt(f.hMax)} h</div></td><td class="num">${f.n + f.manual.filter((m,i)=>m&&f.horasDia[i]>0).length}</td><td class="num">${f.cada?nf(f.cada,1):'—'}</td>
-        <td class="num" style="font-weight:800;${f.superaLam?'color:#c0392b;':''}">${hFmt(f.h)||'—'}</td><td class="num" style="${Math.abs(f.hPlan-f.hSem)>0.25?'color:#c0392b;font-weight:800;':''}">${hFmt0(f.hPlan)}</td></tr>`).join('')).join('')}</tbody></table></div>
-    <div class="small" style="font-weight:800;margin:14px 0 4px;">🗓️ Calendario de riego (horas por día)${ajusta?' <span class="muted" style="font-weight:500;">· toca una celda para ajustar si no se puede cumplir</span>':''}</div>
+        <td class="num">${nf(f.etcBruta,1)}</td><td class="num" style="font-weight:800;">${hFmt0(f.hSem)}</td><td class="num">${nf(f.lam,1)}<div class="small muted">máx ${hFmt(f.hMax)} h</div></td><td class="num">${f.n0}</td><td class="num">${f.cada?nf(f.cada,1):'—'}</td>
+        <td class="num" style="font-weight:800;${f.superaLam?'color:#c0392b;':''}">${hFmt(f.h0)||'—'}</td>${P.enCurso?`<td class="num">${hFmt0(f.regado)}</td><td class="num" style="font-weight:800;">${hFmt0(f.pendiente)}</td><td style="white-space:nowrap;">${f.proximo?`<b>${DIA_CORTO[dowDe(f.proximo.fecha)]} ${fechaCorta(f.proximo.fecha)}</b> · ${hFmt(f.proximo.h)} h`:(f.pendiente>0.05?'<span style="color:#c0392b;">sin días</span>':'✔ completo')}</td>`:''}</tr>`).join('')).join('')}</tbody></table></div>
+    <div class="small" style="font-weight:800;margin:14px 0 4px;">🗓️ Calendario de riego (horas por día)${ajusta?' <span class="muted" style="font-weight:500;">· toca un día que viene para fijar horas a mano</span>':''}</div>
     <div class="table-wrap"><table><thead><tr><th>Sector</th>${cab}<th class="num">Total</th></tr></thead>
     <tbody>${P.equipos.map(eq=>{ const act = eq.filas.filter(f=>!f.inactivo); if (!act.length) return '';
       return act.map(f=>`<tr><td style="font-weight:700;white-space:nowrap;">${esc(f.sector)}</td>${ds.map((d,i)=>celda(f,i)).join('')}<td class="num" style="font-weight:800;">${hFmt0(f.hPlan)}${f.real.some(Boolean)?`<div class="small" style="color:#2e7d4f;">✔ ${hFmt(f.real.reduce((a,b)=>a+b,0))}</div>`:''}</td></tr>`).join('')
         + `<tr style="background:#f6f8f4;"><td class="small" style="font-weight:800;">⚙️ Bomba ${esc(eq.nombre)}</td>${sumaCarga(eq.carga)}<td class="num" style="font-weight:800;">${hFmt(eq.carga.reduce((a,b)=>a+b,0))}</td></tr>`; }).join('')}</tbody></table></div>
-    <div class="small muted" style="margin-top:4px;">✏️ = horas ajustadas a mano (el resto del sector se recalcula en los otros días) · ✔ = horas regadas registradas</div>
+    <div class="small muted" style="margin-top:4px;">≈ = sin registro, se asume que se regó lo estimado · ✔ = horas regadas registradas (verde igual a lo estimado, rojo menos, azul más; "est." es lo que se había estimado). Lo que falta para completar la semana se reparte en los días que quedan ("antes" = estimación original). ✏️ = fijado a mano por el Administrador.</div>
     ${comp}
-    <div class="src-note">ET0 anterior: estación ${esc(S.est?.nombre||'')} (7 días). Δ pronóstico: ET0 Open-Meteo de los días de la semana menos la ET0 anterior. Lluvia efectiva = lluvia ÷ ${LLUVIA_FACTOR} (semana anterior medida en la estación + pronóstico de la semana); con ${LLUVIA_CORTE} mm o más pronosticados ese día no se riega. ETc = (ET0 × Kc − lluvia efectiva) ÷ eficiencia; horas = ETc ÷ mm/h. Riegos = ETc neta ÷ lámina a reponer, hacia arriba; se reparten parejos en los días permitidos cuidando que cada bomba no pase de 24 h al día.</div>
+    <div class="src-note">ET0 anterior: estación ${esc(S.est?.nombre||'')} (7 días). Δ pronóstico: ET0 Open-Meteo de los días de la semana menos la ET0 anterior. Lluvia efectiva = lluvia ÷ ${LLUVIA_FACTOR} (semana anterior medida en la estación + pronóstico de la semana); con ${LLUVIA_CORTE} mm o más pronosticados ese día no se riega. ETc = (ET0 × Kc − lluvia efectiva) ÷ eficiencia; horas = ETc ÷ mm/h. Riegos = ETc neta ÷ lámina a reponer, hacia arriba; se reparten parejos en los días permitidos cuidando que cada bomba no pase de 24 h al día. En la semana en curso, los días pasados quedan con lo regado (sin registro = lo estimado) y lo que falta se recalcula para los días que quedan; la comparación usa la estimación original.</div>
   </div>`;
 }
 function pautaEditorHTML(campo) {
